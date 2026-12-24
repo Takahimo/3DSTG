@@ -1,0 +1,20 @@
+{
+  "name": "star-dragoon-6",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Galaxian 3-inspired 6-player cooperative 3D low-poly rail gun shooter for the browser",
+  "scripts": {
+    "dev:client": "vite",
+    "dev:server": "node server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.3"
+  }
+}
