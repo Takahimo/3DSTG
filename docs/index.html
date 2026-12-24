@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>STAR DRAGOON 6 — スマホ横持ち・ジャイロ対応 6人協力3DSTG</title>
+    <meta name="description" content="ギャラクシアン3風の最大6人同時協力3Dレールガンシューティング。スマホ横持ち・ジャイロ（横160°×上下90°）・左下右下発射ボタン・操縦者HUD対応。" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060b14'/%3E%3Cpolygon points='32,8 54,50 32,40 10,50' fill='%2322e5ff'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;600;700;900&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+    <script type="module" crossorigin src="./assets/index-S9Ase5aa.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-HMqAK22c.css">
+  </head>
+  <body>
+    <main id="app">
+      <!-- 3D Low-Poly WebGL Stage -->
+      <canvas id="gl-canvas"></canvas>
+
+      <!-- 2D Arcade Reticles, Gyro Compass, Pilot Artificial Horizon, Offscreen Arrows -->
+      <canvas id="hud-canvas"></canvas>
+
+      <!-- Portrait Orientation Hint (Landscape Recommended) -->
+      <div id="rotate-hint" class="rotate-hint hidden">
+        <span>📱 横持ち（ランドスケープ）前提の操作UIです — スマホを横向きにしてプレイしてください</span>
+      </div>
+
+      <!-- Subtle Cockpit Frame & Damage Flash -->
+      <div id="cockpit-frame" class="hidden" aria-hidden="true">
+        <div class="strut strut-tl"></div>
+        <div class="strut strut-tr"></div>
+        <div class="strut strut-bl"></div>
+        <div class="strut strut-br"></div>
+      </div>
+      <div id="damage-flash" aria-hidden="true"></div>
+
+      <!-- SCREEN 1: HANGAR ENTRY / LOBBY OVERLAY -->
+      <section id="lobby-screen" class="overlay-screen">
+        <div class="briefing-shell">
+          <header class="title-block">
+            <div class="series-tag">UGSF 6-PLAYER GYRO GUNSHIP</div>
+            <h1 class="game-title">STAR DRAGOON 6</h1>
+            <p class="game-subtitle">スマホ横持ち・ジャイロ対応（横160° × 上下90°） 宇宙戦スライス（約3分）</p>
+          </header>
+
+          <!-- Solo Space Slice Entry -->
+          <div id="entry-panel" class="panel-box">
+            <div class="lobby-pilot-banner">
+              <span class="pilot-star">★</span>
+              <span>宇宙戦スライス（約3分）— あなたは操縦者（PILOT）＋砲手。味方AI砲手5名が援護します</span>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="input-callsign">CALLSIGN / プレイヤー名</label>
+                <input id="input-callsign" type="text" maxlength="14" placeholder="DRAGOON-1" value="" autocomplete="off" />
+              </div>
+            </div>
+            <div class="lobby-controls">
+              <div class="control-group">
+                <button id="btn-lobby-gyro" class="btn btn-mini" type="button">ジャイロ: 発進時ON</button>
+                <button id="btn-lobby-bgm" class="btn btn-mini" type="button">BGM: ON</button>
+                <button id="btn-lobby-voice" class="btn btn-mini" type="button">英語音声: ON</button>
+              </div>
+            </div>
+            <div class="launch-footer">
+              <div class="controls-guide">
+                <span><strong>照準</strong>: スマホ傾きジャイロ（横160°×上下90°）/ マウス / 画面ドラッグ</span>
+                <span><strong>射撃</strong>: 左下・右下ボタン長押し連射（PCはマウス長押し・スペース）</span>
+                <span><strong>PLASMA</strong>: 長押しでチャージ、離して発射（範囲攻撃）</span>
+                <span><strong>操縦（★PILOT）</strong>: 左パッド / WASD・矢印キーで回避操舵</span>
+              </div>
+              <div class="launch-buttons">
+                <button id="btn-start-mission" class="btn btn-launch" type="button">LAUNCH // 発進</button>
+              </div>
+            </div>
+            <div id="entry-status" class="status-line">単体モード（サーバー不要）。マルチプレイ版は後日統合予定です。</div>
+          </div>
+
+          <footer class="mission-route-bar">
+            <span>01 味方母艦カタパルト発進</span>
+            <span>→ 02 味方艦隊・艦隊戦</span>
+            <span>→ 03 敵編隊</span>
+            <span>→ 04 中型敵母艦艦隊</span>
+            <span>→ 05 巨大母船</span>
+            <span>→ 06 離発着口突入</span>
+            <span>→ 07 格納庫</span>
+            <span>→ 08 内部ハッチ</span>
+            <span>→ 09 船内工場</span>
+            <span>→ 10 コア</span>
+            <span>→ 11 脱出</span>
+            <span>→ 12 大爆発</span>
+          </footer>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: IN-GAME LANDSCAPE COCKPIT HUD -->
+      <section id="game-hud" class="hidden">
+        <!-- Top Telemetry Bar -->
+        <header class="hud-top">
+          <div class="hud-phase-block">
+            <div id="hud-phase-en" class="phase-en">PHASE 01 // CARRIER LAUNCH</div>
+            <div id="hud-phase-jp" class="phase-jp">宇宙母艦発進</div>
+          </div>
+
+          <!-- Clear Role Indicator: Always shows who is Pilot and highlights YOU if you are Pilot -->
+          <div id="role-indicator" class="role-indicator is-pilot">
+            <span class="role-badge-icon">★</span>
+            <div class="role-badge-text">
+              <div id="role-title" class="role-title">PILOT // 操縦者（あなた）</div>
+              <div id="role-sub" class="role-sub">左パッド / WASD で回避操舵可能</div>
+            </div>
+          </div>
+
+          <div class="hud-score-block">
+            <div class="hud-metric">
+              <span class="metric-label">TIME</span>
+              <span id="hud-timer" class="metric-value">05:00</span>
+            </div>
+            <div class="hud-metric">
+              <span class="metric-label">SCORE</span>
+              <span id="hud-team-score" class="metric-value">000000</span>
+            </div>
+            <div class="hud-audio-btns">
+              <button id="btn-hud-gyro" class="btn-icon" type="button" title="ジャイロON/OFF">GYRO</button>
+              <button id="btn-hud-recenter" class="btn-icon" type="button" title="中心リセット">CTR</button>
+              <button id="btn-hud-bgm" class="btn-icon" type="button" title="BGM切替">BGM</button>
+              <button id="btn-hud-voice" class="btn-icon" type="button" title="英語音声切替">VOX</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Dynamic Boss Telemetry -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-header">
+            <span id="boss-name" class="boss-name">ZOL-DREADNOUGHT</span>
+            <span id="boss-parts" class="boss-parts">TURRETS: 4</span>
+          </div>
+          <div class="boss-bar-track">
+            <div id="boss-bar-fill" class="boss-bar-fill"></div>
+          </div>
+          <div id="boss-charge-wrap" class="boss-charge-wrap hidden">
+            <span class="charge-label">MAIN CANNON CHARGE</span>
+            <div class="charge-track"><div id="boss-charge-fill" class="charge-fill"></div></div>
+            <span id="boss-charge-pct" class="charge-pct">0%</span>
+          </div>
+        </div>
+
+        <!-- Center Event Banner -->
+        <div id="event-banner" class="event-banner hidden">
+          <div id="event-banner-title" class="banner-title"></div>
+          <div id="event-banner-sub" class="banner-sub"></div>
+        </div>
+
+        <!-- Tactical English Radio Comms Bar -->
+        <div id="comms-bar" class="comms-bar hidden">
+          <div id="comms-speaker" class="comms-speaker">COMMANDER</div>
+          <div class="comms-lines">
+            <div id="comms-en" class="comms-en"></div>
+            <div id="comms-jp" class="comms-jp"></div>
+          </div>
+        </div>
+
+        <!-- LANDSCAPE DUAL THUMB CONTROLS: Left & Right Bottom Fire + Pilot Stick -->
+        <div class="touch-controls-layer">
+          <!-- Left side: Pilot Steering Stick (visible only to Pilot) + Bottom-Left Fire Button -->
+          <div class="touch-cluster touch-left">
+            <div id="pilot-stick-wrap" class="pilot-stick-wrap">
+              <div class="stick-label">★ PILOT STEER</div>
+              <div id="pilot-stick-pad" class="pilot-stick-pad">
+                <div class="stick-cross-h"></div>
+                <div class="stick-cross-v"></div>
+                <div id="pilot-stick-knob" class="pilot-stick-knob"></div>
+              </div>
+            </div>
+            <button id="btn-fire-left" class="fire-trigger" type="button" aria-label="左発射ボタン">
+              <span class="fire-label">FIRE</span>
+              <span class="fire-sub">L-CANNON</span>
+            </button>
+          </div>
+
+          <!-- Center Bottom Compact Telemetry Console (Hull + 6 Crew + Helm Indicator) -->
+          <footer class="hud-bottom">
+            <div class="hull-module">
+              <div class="module-head">
+                <span>HULL</span>
+                <span id="hud-hull-pct">100%</span>
+              </div>
+              <div class="hull-track">
+                <div id="hud-hull-fill" class="hull-fill"></div>
+              </div>
+            </div>
+
+            <div id="hud-crew-strip" class="crew-strip"></div>
+
+            <div class="pilot-module">
+              <div class="module-head">
+                <span id="pilot-role-label">★ PILOT P1</span>
+                <span id="gyro-angle-readout" class="pilot-hint">0° / 0°</span>
+              </div>
+              <div class="helm-scope">
+                <div class="helm-axis-x"></div>
+                <div class="helm-axis-y"></div>
+                <div id="helm-dot" class="helm-dot"></div>
+              </div>
+            </div>
+          </footer>
+
+          <!-- Right side: Heavy Plasma Burst Button + Bottom-Right Fire Button -->
+          <div class="touch-cluster touch-right">
+            <button id="btn-plasma-fire" class="plasma-trigger" type="button" aria-label="チャージプラズマ砲">
+              <span class="plasma-label">PLASMA</span>
+              <span id="plasma-pct-label" class="plasma-pct">0%</span>
+            </button>
+            <button id="btn-fire-right" class="fire-trigger" type="button" aria-label="右発射ボタン">
+              <span class="fire-label">FIRE</span>
+              <span class="fire-sub">R-CANNON</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: MISSION RESULTS / DEBRIEF -->
+      <section id="result-screen" class="overlay-screen hidden">
+        <div class="result-shell">
+          <div id="result-kicker" class="series-tag">OPERATION SUMMARY</div>
+          <h2 id="result-title" class="result-title">MISSION ACCOMPLISHED</h2>
+          <p id="result-subtitle" class="result-subtitle">敵巨大砲台を撃破し、全作戦目標を達成しました！</p>
+
+          <div class="result-metrics">
+            <div class="r-metric">
+              <span>TEAM SCORE</span>
+              <strong id="res-team-score">0</strong>
+            </div>
+            <div class="r-metric">
+              <span>HULL INTEGRITY</span>
+              <strong id="res-hull">100%</strong>
+            </div>
+            <div class="r-metric">
+              <span>CLEAR TIME</span>
+              <strong id="res-time">00:00</strong>
+            </div>
+          </div>
+
+          <table class="ranking-table">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>CREW</th>
+                <th>SCORE</th>
+                <th>KILLS</th>
+                <th>ACC</th>
+                <th>BOSS DMG</th>
+                <th>EVADE / INT</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-body"></tbody>
+          </table>
+
+          <div class="result-actions">
+            <button id="btn-back-lobby" class="btn btn-primary" type="button">ハンガーロビーへ戻る</button>
+            <button id="btn-retry" class="btn btn-launch" type="button">もう一度出撃</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </body>
+</html>

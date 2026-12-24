@@ -11,6 +11,7 @@
     "start": "node server/index.js"
   },
   "dependencies": {
+    "playwright-core": "^1.66.1",
     "three": "^0.170.0",
     "ws": "^8.18.0"
   },
