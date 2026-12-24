@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>STAR DRAGOON 6 — 6人協力 3Dレールガンシューティング</title>
+    <meta name="description" content="ギャラクシアン3に着想を得た、最大6人で同時協力プレイができるブラウザベース3Dローポリ・レールガンシューティング。" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060b14'/%3E%3Cpolygon points='32,8 54,50 32,40 10,50' fill='%2322e5ff'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+JP:wght@400;600;700;900&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main id="app">
+      <!-- 3D Low-Poly WebGL Stage -->
+      <canvas id="gl-canvas"></canvas>
+
+      <!-- 2D Arcade Reticles, Target Locks, and Floating Scores -->
+      <canvas id="hud-canvas"></canvas>
+
+      <!-- Subtle Cockpit Frame Vignette & Damage Flash -->
+      <div id="cockpit-frame" class="hidden" aria-hidden="true">
+        <div class="strut strut-tl"></div>
+        <div class="strut strut-tr"></div>
+        <div class="strut strut-bl"></div>
+        <div class="strut strut-br"></div>
+      </div>
+      <div id="damage-flash" aria-hidden="true"></div>
+
+      <!-- SCREEN 1: HANGAR ENTRY / LOBBY OVERLAY -->
+      <section id="lobby-screen" class="overlay-screen">
+        <div class="briefing-shell">
+          <header class="title-block">
+            <div class="series-tag">UGSF TACTICAL GUNSHIP SIMULATION</div>
+            <h1 class="game-title">STAR DRAGOON 6</h1>
+            <p class="game-subtitle">最大6人同時協力 3Dレールガンシューティング — 宇宙母艦発進から敵巨大砲台撃破まで全6フェーズ</p>
+          </header>
+
+          <!-- Step A: Join or Create Room -->
+          <div id="entry-panel" class="panel-box">
+            <div class="form-row">
+              <div class="field">
+                <label for="input-callsign">CALLSIGN / プレイヤー名</label>
+                <input id="input-callsign" type="text" maxlength="14" placeholder="DRAGOON" value="" autocomplete="off" />
+              </div>
+              <div class="field field-code">
+                <label for="input-roomcode">ROOM CODE（任意）</label>
+                <input id="input-roomcode" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" />
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button id="btn-quick-join" class="btn btn-primary" type="button">クイック出撃ロビーへ</button>
+              <button id="btn-create-room" class="btn btn-secondary" type="button">新しいルームを作成</button>
+              <button id="btn-join-code" class="btn btn-secondary" type="button">コードで参加</button>
+            </div>
+            <div id="entry-status" class="status-line">サーバー接続を確認中...</div>
+          </div>
+
+          <!-- Step B: Active 6-Seat Hangar Room -->
+          <div id="room-panel" class="panel-box hidden">
+            <div class="room-header">
+              <div class="room-code-group">
+                <span class="meta-label">ROOM CODE</span>
+                <strong id="room-code-display" class="room-code-value">----</strong>
+                <button id="btn-copy-link" class="btn btn-mini" type="button">招待リンクをコピー</button>
+              </div>
+              <div class="room-count-group">
+                <span id="room-player-count" class="count-readout">1 / 6 PLAYERS</span>
+                <span class="auto-note">6人揃うと自動発進 / 今すぐ開始もOK</span>
+              </div>
+            </div>
+
+            <div id="seats-grid" class="seats-grid"></div>
+
+            <div class="lobby-controls">
+              <div class="control-group">
+                <button id="btn-claim-pilot" class="btn btn-accent" type="button">自分が操舵役（パイロット）になる</button>
+                <button id="btn-toggle-duration" class="btn btn-mini" type="button">時間: 5分（標準）</button>
+                <button id="btn-toggle-ai" class="btn btn-mini" type="button">AI砲手補充: ON</button>
+              </div>
+              <div class="control-group">
+                <button id="btn-lobby-bgm" class="btn btn-mini" type="button">BGM: ON</button>
+                <button id="btn-lobby-voice" class="btn btn-mini" type="button">英語音声: ON</button>
+              </div>
+            </div>
+
+            <div id="lobby-notice" class="notice-line"></div>
+
+            <div class="launch-footer">
+              <div class="controls-guide">
+                <span><strong>照準・射撃</strong>: マウス移動 + 左クリック長押し</span>
+                <span><strong>チャージ砲</strong>: 右クリック / Space（100%時）</span>
+                <span><strong>操舵（1名のみ）</strong>: W A S D / 矢印キー</span>
+              </div>
+              <div class="launch-buttons">
+                <button id="btn-leave-room" class="btn btn-ghost" type="button">退出</button>
+                <button id="btn-start-mission" class="btn btn-launch" type="button">LAUNCH MISSION // 発進</button>
+              </div>
+            </div>
+          </div>
+
+          <footer class="mission-route-bar">
+            <span>01 宇宙母艦発進</span>
+            <span>→ 02 宇宙戦・敵戦艦</span>
+            <span>→ 03 大気圏突入</span>
+            <span>→ 04 都市圏戦闘</span>
+            <span>→ 05 山岳群突破</span>
+            <span>→ 06 敵巨大砲台決戦</span>
+          </footer>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: IN-GAME COCKPIT HUD -->
+      <section id="game-hud" class="hidden">
+        <!-- Top Telemetry Bar -->
+        <header class="hud-top">
+          <div class="hud-phase-block">
+            <div id="hud-phase-en" class="phase-en">PHASE 01 // CARRIER LAUNCH</div>
+            <div id="hud-phase-jp" class="phase-jp">宇宙母艦発進</div>
+          </div>
+
+          <div class="hud-timeline" id="hud-timeline">
+            <div class="tl-step" data-phase="0">01</div>
+            <div class="tl-step" data-phase="1">02</div>
+            <div class="tl-step" data-phase="2">03</div>
+            <div class="tl-step" data-phase="3">04</div>
+            <div class="tl-step" data-phase="4">05</div>
+            <div class="tl-step" data-phase="5">06</div>
+          </div>
+
+          <div class="hud-score-block">
+            <div class="hud-metric">
+              <span class="metric-label">TIME</span>
+              <span id="hud-timer" class="metric-value">05:00</span>
+            </div>
+            <div class="hud-metric">
+              <span class="metric-label">TEAM SCORE</span>
+              <span id="hud-team-score" class="metric-value">000000</span>
+            </div>
+            <div class="hud-audio-btns">
+              <button id="btn-hud-bgm" class="btn-icon" type="button" title="BGM切替">BGM</button>
+              <button id="btn-hud-voice" class="btn-icon" type="button" title="英語音声切替">VOX</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Dynamic Boss Telemetry -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-header">
+            <span id="boss-name" class="boss-name">ZOL-DREADNOUGHT</span>
+            <span id="boss-parts" class="boss-parts">TURRETS: 4</span>
+          </div>
+          <div class="boss-bar-track">
+            <div id="boss-bar-fill" class="boss-bar-fill"></div>
+          </div>
+          <div id="boss-charge-wrap" class="boss-charge-wrap hidden">
+            <span class="charge-label">MAIN CANNON CHARGE</span>
+            <div class="charge-track"><div id="boss-charge-fill" class="charge-fill"></div></div>
+            <span id="boss-charge-pct" class="charge-pct">0%</span>
+          </div>
+        </div>
+
+        <!-- Center Event Banner -->
+        <div id="event-banner" class="event-banner hidden">
+          <div id="event-banner-title" class="banner-title"></div>
+          <div id="event-banner-sub" class="banner-sub"></div>
+        </div>
+
+        <!-- Tactical English Radio Comms Bar -->
+        <div id="comms-bar" class="comms-bar hidden">
+          <div id="comms-speaker" class="comms-speaker">COMMANDER</div>
+          <div class="comms-lines">
+            <div id="comms-en" class="comms-en"></div>
+            <div id="comms-jp" class="comms-jp"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Cockpit Console -->
+        <footer class="hud-bottom">
+          <div class="hull-module">
+            <div class="module-head">
+              <span>DRAGOON-6 HULL</span>
+              <span id="hud-hull-pct">100%</span>
+            </div>
+            <div class="hull-track">
+              <div id="hud-hull-fill" class="hull-fill"></div>
+            </div>
+          </div>
+
+          <div id="hud-crew-strip" class="crew-strip"></div>
+
+          <div class="pilot-module">
+            <div class="module-head">
+              <span id="pilot-role-label">PILOT HELM</span>
+              <span id="pilot-hint" class="pilot-hint">WASD</span>
+            </div>
+            <div class="helm-scope">
+              <div class="helm-axis-x"></div>
+              <div class="helm-axis-y"></div>
+              <div id="helm-dot" class="helm-dot"></div>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      <!-- SCREEN 3: MISSION RESULTS / DEBRIEF -->
+      <section id="result-screen" class="overlay-screen hidden">
+        <div class="result-shell">
+          <div id="result-kicker" class="series-tag">OPERATION SUMMARY</div>
+          <h2 id="result-title" class="result-title">MISSION ACCOMPLISHED</h2>
+          <p id="result-subtitle" class="result-subtitle">敵巨大砲台を撃破し、全作戦目標を達成しました！</p>
+
+          <div class="result-metrics">
+            <div class="r-metric">
+              <span>TEAM SCORE</span>
+              <strong id="res-team-score">0</strong>
+            </div>
+            <div class="r-metric">
+              <span>HULL INTEGRITY</span>
+              <strong id="res-hull">100%</strong>
+            </div>
+            <div class="r-metric">
+              <span>CLEAR TIME</span>
+              <strong id="res-time">00:00</strong>
+            </div>
+          </div>
+
+          <table class="ranking-table">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>CREW</th>
+                <th>SCORE</th>
+                <th>KILLS</th>
+                <th>ACC</th>
+                <th>BOSS DMG</th>
+                <th>EVADE / INT</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-body"></tbody>
+          </table>
+
+          <div class="result-actions">
+            <button id="btn-back-lobby" class="btn btn-primary" type="button">ハンガーロビーへ戻る</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
