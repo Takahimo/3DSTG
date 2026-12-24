@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>STAR DRAGOON 6 — スマホ横持ち・ジャイロ単体版</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #050a14; color: #eef5ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    touch-action: none;
+  }
+  .hidden { display: none !important; }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  .rotate-hint {
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 60;
+    width: min(92vw, 440px); background: rgba(180, 83, 9, 0.95); border: 1px solid #fbbf24;
+    border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; color: #fffbeb; text-align: center;
+  }
+
+  /* Lobby & Result Overlays */
+  .overlay {
+    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: radial-gradient(ellipse at center, rgba(6, 13, 28, 0.55), rgba(3, 7, 15, 0.94));
+    overflow-y: auto; touch-action: pan-y;
+  }
+  .card {
+    width: 100%; max-width: 760px; background: rgba(10, 18, 32, 0.92);
+    border: 1px solid rgba(148, 175, 209, 0.3); border-radius: 12px; padding: 16px 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); margin: auto;
+  }
+  .tag { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; letter-spacing: 0.2em; color: #22e5ff; text-align: center; }
+  h1 { margin: 4px 0 4px; font-size: clamp(22px, 4.5vw, 34px); letter-spacing: 0.14em; text-align: center; font-weight: 900; }
+  .sub { margin: 0 0 12px; font-size: 12px; color: #94a3b8; text-align: center; }
+
+  .pilot-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: rgba(146, 64, 14, 0.35); border: 1.5px solid #fbbf24; border-radius: 8px;
+    padding: 8px 12px; margin-bottom: 10px; font-size: 12px; font-weight: 700; color: #fef3c7;
+  }
+  .pilot-banner.gunner { background: rgba(14, 116, 144, 0.25); border-color: #22e5ff; color: #e0f2fe; }
+
+  .opt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .opt-box { background: rgba(6, 12, 22, 0.85); border: 1px solid rgba(148, 175, 209, 0.22); border-radius: 8px; padding: 8px 10px; }
+  .opt-label { font-size: 10px; letter-spacing: 0.1em; color: #94a3b8; margin-bottom: 5px; font-weight: 700; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pill {
+    border: 1px solid rgba(148, 175, 209, 0.32); background: rgba(15, 26, 44, 0.9); color: #cbd5e1;
+    border-radius: 6px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .pill.active { background: #0e7490; border-color: #22e5ff; color: #ffffff; }
+  .pill.active-amber { background: #b45309; border-color: #fbbf24; color: #fffbeb; }
+
+  .guide-line { font-size: 11px; color: #94a3b8; line-height: 1.5; margin-bottom: 12px; }
+  .guide-line strong { color: #eef5ff; }
+  .launch-row { display: flex; justify-content: center; gap: 10px; }
+  .btn-launch {
+    background: #047857; border: 1.5px solid #34eb89; color: #ffffff; font-size: 14px; font-weight: 900;
+    letter-spacing: 0.1em; padding: 11px 28px; border-radius: 8px; cursor: pointer;
+  }
+  .btn-launch:active { transform: scale(0.97); }
+
+  /* ==================== LANDSCAPE IN-GAME HUD ==================== */
+  #hud {
+    position: fixed; inset: 0; z-index: 15; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  .hud-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .hud-box {
+    background: rgba(6, 12, 24, 0.78); border: 1px solid rgba(148, 175, 209, 0.28);
+    border-radius: 7px; padding: 5px 9px;
+  }
+  .phase-en { font-family: ui-monospace, monospace; font-size: 10px; color: #22e5ff; letter-spacing: 0.1em; font-weight: 700; }
+  .phase-jp { font-size: 12px; font-weight: 800; }
+
+  /* Prominent Pilot Role Badge */
+  .role-badge {
+    display: flex; align-items: center; gap: 7px; border-radius: 8px; padding: 5px 11px;
+    background: rgba(146, 64, 14, 0.88); border: 1.5px solid #fbbf24;
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.35);
+  }
+  .role-badge.gunner {
+    background: rgba(12, 26, 46, 0.85); border-color: #22e5ff; box-shadow: none;
+  }
+  .role-star { font-size: 16px; color: #fbbf24; line-height: 1; }
+  .role-badge.gunner .role-star { color: #22e5ff; }
+  .role-main { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; color: #ffffff; }
+  .role-sub { font-size: 10px; color: #fde68a; }
+  .role-badge.gunner .role-sub { color: #94a3b8; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .metric { text-align: right; }
+  .m-lbl { font-size: 9px; color: #94a3b8; font-family: ui-monospace, monospace; }
+  .m-val { font-size: 14px; font-weight: 800; font-family: ui-monospace, monospace; }
+  .mini-btns { display: flex; gap: 4px; pointer-events: auto; }
+  .mbtn {
+    background: rgba(14, 24, 42, 0.92); border: 1px solid rgba(148, 175, 209, 0.42);
+    color: #22e5ff; font-size: 10px; font-weight: 800; padding: 5px 7px; border-radius: 5px; cursor: pointer;
+  }
+  .mbtn.on-amber { color: #fbbf24; border-color: #fbbf24; background: rgba(146, 64, 14, 0.55); }
+  .mbtn.off { color: #64748b; border-color: rgba(148, 175, 209, 0.2); }
+
+  .boss-bar {
+    align-self: center; width: min(420px, 64vw); background: rgba(20, 9, 12, 0.86);
+    border: 1px solid rgba(255, 92, 92, 0.6); border-radius: 6px; padding: 5px 10px; margin-top: 3px;
+  }
+  .boss-head { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; margin-bottom: 4px; }
+  .b-name { color: #ff6b6b; }
+  .b-parts { color: #fbbf24; }
+  .track { height: 8px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+  .fill-boss { height: 100%; width: 100%; background: linear-gradient(90deg, #dc2626, #f59e0b); }
+  .charge-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 9px; color: #fbbf24; font-weight: 800; }
+  .fill-charge { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #ef4444); }
+
+  .banner {
+    position: fixed; top: 26%; left: 50%; transform: translateX(-50%);
+    background: rgba(6, 12, 24, 0.88); border-top: 2px solid #22e5ff; border-bottom: 2px solid #22e5ff;
+    padding: 8px 22px; text-align: center; min-width: 240px;
+  }
+  .banner.warn { border-color: #ff5c5c; }
+  .banner.ok { border-color: #34eb89; }
+  .b-title { font-size: 16px; font-weight: 900; letter-spacing: 0.12em; }
+  .b-sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+
+  .comms {
+    position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+    width: min(500px, 56vw); display: flex; align-items: center; gap: 8px;
+    background: rgba(6, 13, 25, 0.88); border: 1px solid rgba(148, 175, 209, 0.45);
+    border-radius: 7px; padding: 6px 10px;
+  }
+  .comms-sp {
+    font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 4px;
+    background: rgba(34, 229, 255, 0.18); color: #22e5ff; white-space: nowrap;
+  }
+  .comms-sp.ai { background: rgba(251, 191, 36, 0.2); color: #fbbf24; }
+  .comms-en { font-family: ui-monospace, monospace; font-size: 11px; color: #ffffff; }
+  .comms-jp { font-size: 10px; color: #94a3b8; }
+
+  /* Landscape Bottom Dual Controls */
+  .controls-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; width: 100%; }
+  .cluster { display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: auto; flex-shrink: 0; }
+
+  .fire-btn {
+    width: 82px; height: 82px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(239, 68, 68, 0.92), rgba(153, 27, 27, 0.9));
+    border: 2.5px solid #fca5a5; color: #ffffff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 5px 20px rgba(220, 38, 38, 0.5); cursor: pointer; touch-action: none;
+  }
+  .fire-btn.pressed { transform: scale(0.91); background: #ef4444; box-shadow: 0 0 24px rgba(248, 113, 113, 0.9); }
+  .fire-btn b { font-size: 14px; letter-spacing: 0.1em; }
+  .fire-btn span { font-size: 9px; color: #fee2e2; }
+
+  .plasma-btn {
+    width: 70px; height: 40px; border-radius: 20px;
+    background: rgba(15, 23, 42, 0.86); border: 1.5px solid rgba(148, 175, 209, 0.4);
+    color: #94a3b8; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 800; cursor: pointer; touch-action: none;
+  }
+  .plasma-btn.ready { background: #047857; border-color: #34eb89; color: #ffffff; box-shadow: 0 0 16px rgba(52, 235, 137, 0.7); }
+
+  .stick-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .stick-tag {
+    font-size: 9px; font-weight: 900; color: #fde68a; background: rgba(146, 64, 14, 0.82);
+    border: 1px solid #fbbf24; border-radius: 4px; padding: 1px 6px;
+  }
+  .stick-pad {
+    position: relative; width: 76px; height: 76px; border-radius: 50%;
+    background: rgba(10, 18, 32, 0.8); border: 2px solid rgba(251, 191, 36, 0.75); touch-action: none;
+  }
+  .stick-pad::before { content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 1px; background: rgba(251, 191, 36, 0.3); }
+  .stick-pad::after { content: ""; position: absolute; top: 10px; bottom: 10px; left: 50%; width: 1px; background: rgba(251, 191, 36, 0.3); }
+  .stick-knob {
+    position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fde68a, #d97706); border: 2px solid #fffbeb;
+    transform: translate(-50%, -50%); pointer-events: none;
+  }
+
+  .center-console {
+    flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 6px;
+    background: rgba(6, 12, 24, 0.8); border: 1px solid rgba(148, 175, 209, 0.25);
+    border-radius: 7px; padding: 5px 8px;
+  }
+  .hull-box { width: 112px; flex-shrink: 0; }
+  .hull-head { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; color: #94a3b8; margin-bottom: 3px; }
+  .fill-hull { height: 100%; width: 100%; background: #22e5ff; transition: width 0.15s; }
+  .fill-hull.warn { background: #fbbf24; }
+  .fill-hull.danger { background: #ff5c5c; }
+
+  .crew-row { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  .crew-cell { background: rgba(255, 255, 255, 0.04); border-radius: 4px; padding: 2px 4px; font-family: ui-monospace, monospace; }
+  .crew-cell.self { background: rgba(255, 255, 255, 0.12); }
+  .crew-cell.pilot { outline: 1px solid rgba(251, 191, 36, 0.7); }
+  .cc-id { font-size: 9px; font-weight: 800; }
+  .cc-sc { font-size: 10px; color: #f8fafc; }
+
+  .helm-mini { width: 82px; flex-shrink: 0; }
+  .helm-lbl { font-size: 9px; color: #fbbf24; font-weight: 800; text-align: center; margin-bottom: 2px; font-family: ui-monospace, monospace; }
+  .helm-box { position: relative; height: 26px; background: rgba(3, 8, 16, 0.9); border: 1px solid rgba(148, 175, 209, 0.25); border-radius: 4px; }
+  .helm-dot { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: #fbbf24; transform: translate(-50%, -50%); }
+
+  #dmg-flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 18;
+    background: radial-gradient(circle, transparent 45%, rgba(255, 59, 48, 0.6) 100%);
+    opacity: 0; transition: opacity 0.12s;
+  }
+  #dmg-flash.on { opacity: 1; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0 14px; font-family: ui-monospace, monospace; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid rgba(148, 175, 209, 0.2); text-align: left; }
+  th { font-size: 10px; color: #94a3b8; }
+
+  @media (max-height: 430px) {
+    .fire-btn { width: 72px; height: 72px; }
+    .stick-pad { width: 64px; height: 64px; }
+    .stick-knob { width: 22px; height: 22px; }
+    .comms { bottom: 60px; }
+  }
+  @media (max-width: 640px) {
+    .opt-grid { grid-template-columns: 1fr; }
+    .center-console { display: none; }
+    .comms { width: 54vw; bottom: 14px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="dmg-flash"></div>
+<div id="rotate-hint" class="rotate-hint hidden">📱 横持ち前提のUIです — スマホを横向きにしてプレイしてください</div>
+
+<!-- BRIEFING / SOLO TUNING SCREEN -->
+<section id="lobby" class="overlay">
+  <div class="card">
+    <div class="tag">UGSF GYRO GUNSHIP // SOLO TUNING EDITION</div>
+    <h1>STAR DRAGOON 6</h1>
+    <p class="sub">スマホ横持ち・ジャイロ対応（横160° × 上下90°）｜左下・右下 発射ボタン｜6フェーズ連続3DSTG</p>
+
+    <div id="lobby-pilot-banner" class="pilot-banner">
+      <span id="lobby-pilot-msg">★ 現在の役割：操縦者（PILOT）— 機体回避操舵＋射撃を担当</span>
+      <span style="font-size:11px;opacity:.85">P1 DRAGOON-1</span>
+    </div>
+
+    <div class="opt-grid">
+      <div class="opt-box">
+        <div class="opt-label">自分の役割（操縦者HUD確認用）</div>
+        <div class="pill-row">
+          <button class="pill active-amber" data-role="pilot" type="button">★ 操縦者 (PILOT)</button>
+          <button class="pill" data-role="gunner" type="button">砲手 (GUNNER)</button>
+        </div>
+      </div>
+      <div class="opt-box">
+        <div class="opt-label">ミッション時間 / AI僚機</div>
+        <div class="pill-row">
+          <button class="pill active" data-dur="300" type="button">5分 (標準)</button>
+          <button class="pill" data-dur="135" type="button">2分15秒</button>
+          <button class="pill active" id="btn-ai-toggle" type="button">AI 5人: ON</button>
+        </div>
+      </div>
+      <div class="opt-box">
+        <div class="opt-label">開始フェーズ（調整テスト用ジャンプ）</div>
+        <div class="pill-row" id="phase-pills">
+          <button class="pill active" data-startphase="0" type="button">01 発進</button>
+          <button class="pill" data-startphase="1" type="button">02 敵戦艦</button>
+          <button class="pill" data-startphase="2" type="button">03 大気圏</button>
+          <button class="pill" data-startphase="3" type="button">04 都市圏</button>
+          <button class="pill" data-startphase="4" type="button">05 山岳群</button>
+          <button class="pill" data-startphase="5" type="button">06 巨大砲台</button>
+        </div>
+      </div>
+      <div class="opt-box">
+        <div class="opt-label">センサー &amp; サウンド</div>
+        <div class="pill-row">
+          <button class="pill active-amber" id="btn-gyro-opt" type="button">ジャイロ: ON</button>
+          <button class="pill active" id="btn-bgm-opt" type="button">BGM: ON</button>
+          <button class="pill active" id="btn-vox-opt" type="button">英語音声: ON</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-line">
+      <strong>照準</strong>: スマホの傾きジャイロ（横160°×上下90°）／画面ドラッグも可 ｜
+      <strong>発射</strong>: 左下・右下の両ボタン（同時押し or PLASMAでチャージ砲） ｜
+      <strong>操縦者</strong>: 左パッド（PCはWASD）で回避操舵
+    </div>
+
+    <div class="launch-row">
+      <button id="btn-launch" class="btn-launch" type="button">LAUNCH MISSION // 出撃</button>
+    </div>
+  </div>
+</section>
+
+<!-- IN-GAME LANDSCAPE HUD -->
+<section id="hud" class="hidden">
+  <header class="hud-top">
+    <div class="hud-box">
+      <div id="hud-phase-en" class="phase-en">PHASE 01 // CARRIER LAUNCH</div>
+      <div id="hud-phase-jp" class="phase-jp">宇宙母艦発進</div>
+    </div>
+
+    <div id="role-badge" class="role-badge">
+      <span class="role-star">★</span>
+      <div>
+        <div id="role-main" class="role-main">PILOT // 操縦者（あなた）</div>
+        <div id="role-sub" class="role-sub">左パッドで回避操舵可能</div>
+      </div>
+    </div>
+
+    <div class="hud-box top-right">
+      <div class="metric"><div class="m-lbl">TIME</div><div id="hud-time" class="m-val">05:00</div></div>
+      <div class="metric"><div class="m-lbl">SCORE</div><div id="hud-score" class="m-val">000000</div></div>
+      <div class="mini-btns">
+        <button id="btn-hud-gyro" class="mbtn on-amber" type="button">GYRO</button>
+        <button id="btn-hud-ctr" class="mbtn" type="button">CTR</button>
+        <button id="btn-hud-bgm" class="mbtn" type="button">BGM</button>
+        <button id="btn-hud-vox" class="mbtn" type="button">VOX</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="boss-bar" class="boss-bar hidden">
+    <div class="boss-head">
+      <span id="boss-name" class="b-name">ZOL-DREADNOUGHT</span>
+      <span id="boss-parts" class="b-parts">SUB-PARTS: 4</span>
+    </div>
+    <div class="track"><div id="boss-fill" class="fill-boss"></div></div>
+    <div id="boss-charge-row" class="charge-row hidden">
+      <span>MAIN CANNON CHARGE</span>
+      <div class="track" style="flex:1;height:5px"><div id="boss-charge-fill" class="fill-charge"></div></div>
+      <span id="boss-charge-pct">0%</span>
+    </div>
+  </div>
+
+  <div id="banner" class="banner hidden">
+    <div id="b-title" class="b-title"></div>
+    <div id="b-sub" class="b-sub"></div>
+  </div>
+
+  <div id="comms" class="comms hidden">
+    <div id="comms-sp" class="comms-sp">COMMANDER</div>
+    <div>
+      <div id="comms-en" class="comms-en"></div>
+      <div id="comms-jp" class="comms-jp"></div>
+    </div>
+  </div>
+
+  <div class="controls-bottom">
+    <!-- Left Cluster: Pilot Stick (Pilot only) + Bottom-Left Fire Button -->
+    <div class="cluster">
+      <div id="stick-wrap" class="stick-wrap">
+        <div class="stick-tag">★ PILOT STEER</div>
+        <div id="stick-pad" class="stick-pad"><div id="stick-knob" class="stick-knob"></div></div>
+      </div>
+      <button id="fire-left" class="fire-btn" type="button"><b>FIRE</b><span>L-CANNON</span></button>
+    </div>
+
+    <!-- Center Compact Console -->
+    <div class="center-console">
+      <div class="hull-box">
+        <div class="hull-head"><span>HULL</span><span id="hull-pct">100%</span></div>
+        <div class="track"><div id="hull-fill" class="fill-hull"></div></div>
+      </div>
+      <div id="crew-row" class="crew-row"></div>
+      <div class="helm-mini">
+        <div id="gyro-deg" class="helm-lbl">0° / 0°</div>
+        <div class="helm-box"><div id="helm-dot" class="helm-dot"></div></div>
+      </div>
+    </div>
+
+    <!-- Right Cluster: Plasma Charge + Bottom-Right Fire Button -->
+    <div class="cluster">
+      <button id="plasma-btn" class="plasma-btn" type="button"><span>PLASMA</span><span id="plasma-pct">0%</span></button>
+      <button id="fire-right" class="fire-btn" type="button"><b>FIRE</b><span>R-CANNON</span></button>
+    </div>
+  </div>
+</section>
+
+<!-- MISSION RESULT -->
+<section id="result" class="overlay hidden">
+  <div class="card" style="text-align:center">
+    <div class="tag">OPERATION COMPLETE</div>
+    <h1 id="res-title" style="color:#34eb89">MISSION ACCOMPLISHED</h1>
+    <p id="res-sub" class="sub">敵巨大砲台を撃破！全作戦目標を達成しました！</p>
+    <div style="display:flex;justify-content:center;gap:22px;margin:10px 0;font-family:ui-monospace,monospace">
+      <div><div style="font-size:10px;color:#94a3b8">TEAM SCORE</div><strong id="res-score" style="font-size:20px;color:#22e5ff">0</strong></div>
+      <div><div style="font-size:10px;color:#94a3b8">HULL</div><strong id="res-hull" style="font-size:20px;color:#34eb89">100%</strong></div>
+      <div><div style="font-size:10px;color:#94a3b8">TIME</div><strong id="res-time" style="font-size:20px;color:#fbbf24">00:00</strong></div>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>CREW</th><th>SCORE</th><th>KILLS</th><th>EVADE/INT</th></tr></thead>
+      <tbody id="res-body"></tbody>
+    </table>
+    <button id="btn-retry" class="btn-launch" type="button">ブリーフィングへ戻る</button>
+  </div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+
+  const DEG = Math.PI / 180;
+  const MAX_YAW = 80 * DEG;   // ±80° = 160° horizontal
+  const MAX_PITCH = 45 * DEG; // ±45° = 90° vertical
+  const STEER_X_MAX = 9.5;
+  const STEER_Y_MAX = 5.5;
+
+  const SEATS = [
+    { seat: 1, label: 'P1', color: '#22e5ff' },
+    { seat: 2, label: 'P2', color: '#ffb82e' },
+    { seat: 3, label: 'P3', color: '#34eb89' },
+    { seat: 4, label: 'P4', color: '#ff5c5c' },
+    { seat: 5, label: 'P5', color: '#60a5fa' },
+    { seat: 6, label: 'P6', color: '#d9f94b' },
+  ];
+
+  const PHASES = [
+    { id: 'launch',   s: 0,       e: 35/300,  en: 'PHASE 01 // CARRIER LAUNCH',            jp: '宇宙母艦発進',        bgm: 'launch' },
+    { id: 'space',    s: 35/300,  e: 105/300, en: 'PHASE 02 // ORBITAL BATTLE & DREADNOUGHT', jp: '宇宙戦・敵戦艦撃破',  bgm: 'space' },
+    { id: 'reentry',  s: 105/300, e: 145/300, en: 'PHASE 03 // ATMOSPHERIC RE-ENTRY',       jp: '大気圏突入',          bgm: 'reentry' },
+    { id: 'city',     s: 145/300, e: 205/300, en: 'PHASE 04 // METROPOLIS AIR COMBAT',      jp: '都市圏防衛戦',        bgm: 'city' },
+    { id: 'mountain', s: 205/300, e: 250/300, en: 'PHASE 05 // ALPINE CANYON RUN',          jp: '山岳群突破',          bgm: 'mountain' },
+    { id: 'cannon',   s: 250/300, e: 1.0,     en: 'PHASE 06 // GIANT CANNON FORTRESS',      jp: '敵巨大砲台決戦',      bgm: 'boss_final' },
+  ];
+
+  const VOICES = {
+    launch_init: ['AI', 'All stations online. Gunship Dragoon Six, catapult sequence engaged.', '全ステーション起動完了。ガンシップ・ドラグーン6、発進シークエンス開始。'],
+    launch_go: ['COMMANDER', 'Three, two, one... Launch! Engage all hostiles!', '3、2、1……発進！全目標を迎撃せよ！'],
+    space_scouts: ['COMMANDER', 'Enemy fighter squadrons dead ahead! Weapons free!', '前方より敵戦闘機群！攻撃開始！'],
+    battleship_warn: ['AI', 'Warning! Massive warp signature! Enemy dreadnought emerging ahead!', '警告！大規模ワープ反応！敵大型戦艦が出現！'],
+    battleship_down: ['COMMANDER', 'Enemy dreadnought destroyed! Prepare for atmospheric entry!', '敵戦艦を撃破！大気圏突入に備えろ！'],
+    reentry_start: ['AI', 'Entering atmosphere. Hull temperature rising. Pilot, evade flaming debris!', '大気圏突入開始。耐熱シールド展開。パイロット、破片を回避せよ！'],
+    city_enter: ['COMMANDER', 'Entering metropolis airspace! Defend the skyline!', '都市圏上空に進入！市街地を防衛せよ！'],
+    mountain_enter: ['COMMANDER', 'Heading into the alpine canyon toward the enemy Giant Cannon!', '山岳渓谷へ突入！敵巨大砲台へ向かう！'],
+    cannon_sight: ['COMMANDER', 'Target sighted! The enemy Giant Cannon! Destroy its vents and core!', '敵巨大砲台を視認！冷却ユニットと中央コアを破壊せよ！'],
+    cannon_charge: ['AI', 'Alert! Main cannon energy at eighty percent! Focus fire on the core!', '危険！巨大砲台の充填率80%！コアへ全火力集中！'],
+    cannon_down: ['COMMANDER', 'Direct hit! Giant Cannon destroyed! Mission accomplished, crew!', '直撃！巨大砲台を撃破！作戦完了、見事だ！'],
+    failed: ['COMMANDER', 'Hull critical! Abort mission and return to carrier!', '装甲限界！作戦を中断し帰還せよ！'],
+  };
+
+  // ==================== AUDIO + ENGLISH VOICE SYNTH ====================
+  const BGM_PAT = {
+    lobby:      { bpm: 108, b: [38,0,38,0,41,0,41,0,43,0,43,0,45,0,43,0], l: [62,0,0,65,69,0,0,0,67,0,65,0,64,0,0,0] },
+    launch:     { bpm: 134, b: [40,40,52,40,40,40,52,40,43,43,55,43,45,45,57,47], l: [64,0,67,0,71,0,76,0,74,0,71,0,69,71,74,76] },
+    space:      { bpm: 144, b: [45,45,57,45,43,43,55,43,41,41,53,41,43,43,45,48], l: [69,0,72,74,76,0,72,0,74,0,72,69,67,0,69,72] },
+    boss_ship:  { bpm: 154, b: [38,38,38,50,39,39,39,51,41,41,41,53,39,39,38,36], l: [62,65,69,0,70,69,65,0,67,70,74,0,73,0,69,0] },
+    reentry:    { bpm: 158, b: [40,40,40,40,41,41,41,41,43,43,43,43,41,41,40,38], l: [76,0,75,0,76,79,76,0,74,0,72,0,71,72,74,0] },
+    city:       { bpm: 146, b: [43,0,55,43,46,0,58,46,48,0,60,48,46,43,41,43], l: [67,70,74,0,77,0,74,70,72,0,75,74,70,0,67,0] },
+    mountain:   { bpm: 148, b: [45,45,57,45,48,48,60,48,50,50,62,50,48,45,43,40], l: [69,0,76,0,79,76,74,72,74,0,76,0,72,69,67,64] },
+    boss_final: { bpm: 162, b: [38,50,38,50,41,53,41,53,43,55,43,55,44,56,45,57], l: [74,0,74,77,81,0,79,77,76,0,79,76,74,73,74,77] },
+    victory:    { bpm: 126, b: [48,0,48,0,50,0,50,0,52,0,55,0,48,0,0,0], l: [72,0,76,79,84,0,79,0,81,0,79,76,72,0,0,0] },
+  };
+  const m2hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  const audio = {
+    ctx: null, bgmGain: null, sfxGain: null, noise: null,
+    bgmOn: true, voxOn: true, mode: 'lobby', step: 0, nextT: 0, timer: null,
+    unlock() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.bgmGain = this.ctx.createGain(); this.bgmGain.gain.value = this.bgmOn ? 0.24 : 0; this.bgmGain.connect(this.ctx.destination);
+        this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.42; this.sfxGain.connect(this.ctx.destination);
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+        const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        this.noise = buf;
+        this.nextT = this.ctx.currentTime + 0.05;
+        this.timer = setInterval(() => this.tick(), 35);
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    },
+    tick() {
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      while (this.nextT < this.ctx.currentTime + 0.14) {
+        const p = BGM_PAT[this.mode] || BGM_PAT.space;
+        const sd = 60 / p.bpm / 4;
+        if (this.bgmOn) {
+          const bn = p.b[this.step], ln = p.l[this.step];
+          if (bn) {
+            const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'sawtooth'; o.frequency.setValueAtTime(m2hz(bn), this.nextT);
+            g.gain.setValueAtTime(0.24, this.nextT); g.gain.exponentialRampToValueAtTime(0.001, this.nextT + sd * 0.9);
+            o.connect(g).connect(this.bgmGain); o.start(this.nextT); o.stop(this.nextT + sd);
+          }
+          if (ln) {
+            const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'square'; o.frequency.setValueAtTime(m2hz(ln), this.nextT);
+            g.gain.setValueAtTime(0.11, this.nextT); g.gain.exponentialRampToValueAtTime(0.001, this.nextT + sd * 1.5);
+            o.connect(g).connect(this.bgmGain); o.start(this.nextT); o.stop(this.nextT + sd * 1.6);
+          }
+          if (this.step % 4 === 0) {
+            const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(140, this.nextT); o.frequency.exponentialRampToValueAtTime(42, this.nextT + 0.1);
+            g.gain.setValueAtTime(0.36, this.nextT); g.gain.exponentialRampToValueAtTime(0.001, this.nextT + 0.12);
+            o.connect(g).connect(this.bgmGain); o.start(this.nextT); o.stop(this.nextT + 0.13);
+          } else if (this.step % 4 === 2 && this.noise) {
+            const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+            const g = this.ctx.createGain(); g.gain.setValueAtTime(0.12, this.nextT); g.gain.exponentialRampToValueAtTime(0.001, this.nextT + 0.08);
+            s.connect(g).connect(this.bgmGain); s.start(this.nextT); s.stop(this.nextT + 0.09);
+          }
+        }
+        this.nextT += sd; this.step = (this.step + 1) % 16;
+      }
+    },
+    sfxLaser(heavy) {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = heavy ? 'sawtooth' : 'square';
+      o.frequency.setValueAtTime(heavy ? 500 : 960, t);
+      o.frequency.exponentialRampToValueAtTime(heavy ? 90 : 220, t + (heavy ? 0.32 : 0.08));
+      g.gain.setValueAtTime(heavy ? 0.35 : 0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.34 : 0.09));
+      o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + (heavy ? 0.35 : 0.1));
+    },
+    sfxBoom(scale = 1) {
+      if (!this.ctx || !this.noise) return;
+      const t = this.ctx.currentTime, dur = Math.min(0.95, 0.22 + scale * 0.15);
+      const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1100, t); f.frequency.exponentialRampToValueAtTime(90, t + dur);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(Math.min(0.55, 0.22 + scale * 0.1), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      s.connect(f).connect(g).connect(this.sfxGain); s.start(t); s.stop(t + dur + 0.02);
+    },
+    sfxChime(good) {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = good ? 'triangle' : 'sawtooth';
+      o.frequency.setValueAtTime(good ? 880 : 160, t);
+      o.frequency.exponentialRampToValueAtTime(good ? 1320 : 52, t + 0.18);
+      g.gain.setValueAtTime(0.28, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + 0.22);
+    },
+    speak(id) {
+      const v = VOICES[id]; if (!v) return;
+      showComms(v[0], v[1], v[2]);
+      if (this.ctx) {
+        const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.frequency.setValueAtTime(1500, t); o.frequency.setValueAtTime(1900, t + 0.04);
+        g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        o.connect(g).connect(this.sfxGain); o.start(t); o.stop(t + 0.11);
+      }
+      if (!this.voxOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(v[1]);
+        u.lang = 'en-US';
+        u.pitch = v[0] === 'AI' ? 1.15 : 0.9;
+        u.rate = 1.06;
+        const list = window.speechSynthesis.getVoices().filter((x) => x.lang && x.lang.toLowerCase().startsWith('en'));
+        if (list.length) u.voice = list[0];
+        window.speechSynthesis.speak(u);
+      } catch {}
+    },
+  };
+
+  // ==================== QUATERNION LANDSCAPE GYRO (160° x 90°) ====================
+  function qMul(a, b) {
+    return [
+      a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+      a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+      a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+      a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2],
+    ];
+  }
+  function qInv(q) { return [-q[0], -q[1], -q[2], q[3]]; }
+  function qFromYXZ(x, y, z) {
+    const cx = Math.cos(x/2), sx = Math.sin(x/2), cy = Math.cos(y/2), sy = Math.sin(y/2), cz = Math.cos(z/2), sz = Math.sin(z/2);
+    return [
+      sx*cy*cz + cx*sy*sz,
+      cx*sy*cz - sx*cy*sz,
+      cx*cy*sz - sx*sy*cz,
+      cx*cy*cz + sx*sy*sz,
+    ];
+  }
+  function qToYawPitch(q) {
+    // Rotate forward vector (0,0,-1) by q to extract clean yaw & pitch without gimbal flips
+    const [qx, qy, qz, qw] = q;
+    const fx = -2 * (qx*qz + qw*qy);
+    const fy = -2 * (qy*qz - qw*qx);
+    const fz = -(1 - 2*(qx*qx + qy*qy));
+    const yaw = Math.atan2(-fx, -fz);
+    const pitch = Math.asin(Math.max(-1, Math.min(1, fy)));
+    return [yaw, pitch];
+  }
+
+  const Q_BACK = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+  const gyro = {
+    enabled: false, wantOn: true, baseInv: null,
+    tYaw: 0, tPitch: 0, yaw: 0, pitch: 0,
+    orientRad() {
+      const a = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+        ? window.screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
+      return a * DEG;
+    },
+    onEvt(e) {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;
+      const q = qFromYXZ(e.beta * DEG, e.alpha * DEG, -e.gamma * DEG);
+      const q1 = qMul(q, Q_BACK);
+      const o = -gyro.orientRad() / 2;
+      const q2 = qMul(q1, [0, 0, Math.sin(o), Math.cos(o)]);
+      if (!gyro.baseInv) gyro.baseInv = qInv(q2);
+      const rel = qMul(gyro.baseInv, q2);
+      const [y, p] = qToYawPitch(rel);
+      gyro.tYaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, y));
+      gyro.tPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p));
+    },
+    async enable() {
+      if (!('DeviceOrientationEvent' in window)) return false;
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const r = await DeviceOrientationEvent.requestPermission();
+          if (r !== 'granted') return false;
+        }
+      } catch { return false; }
+      if (!this.enabled) {
+        window.addEventListener('deviceorientation', this.onEvt, true);
+        this.enabled = true;
+      }
+      this.recenter();
+      return true;
+    },
+    disable() {
+      if (this.enabled) window.removeEventListener('deviceorientation', this.onEvt, true);
+      this.enabled = false; this.baseInv = null;
+    },
+    recenter() { this.baseInv = null; this.tYaw = 0; this.tPitch = 0; },
+    drag(dyaw, dpitch) {
+      this.tYaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, this.tYaw + dyaw));
+      this.tPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.tPitch + dpitch));
+    },
+    update(dt) {
+      const k = Math.min(1, dt * 16);
+      this.yaw += (this.tYaw - this.yaw) * k;
+      this.pitch += (this.tPitch - this.pitch) * k;
+    },
+  };
+
+  // ==================== TRUE 3D LOW-POLY FLAT-SHADED RENDERER ====================
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    document.getElementById('rotate-hint').classList.toggle('hidden', !(H > W && W < 900));
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(() => { resize(); if (gyro.enabled) gyro.recenter(); }, 200));
+
+  // Reusable 3D low-poly mesh templates (vertices + triangles with base RGB)
+  function makeOcta(rx, ry, rz, rgb) {
+    const v = [[0,ry,0],[0,-ry,0],[rx,0,0],[-rx,0,0],[0,0,rz],[0,0,-rz]];
+    const f = [[0,4,2],[0,2,5],[0,5,3],[0,3,4],[1,2,4],[1,5,2],[1,3,5],[1,4,3]];
+    return { v, f: f.map((tri) => ({ tri, rgb })) };
+  }
+  function makeBox(w, h, d, rgb) {
+    const x = w/2, y = h/2, z = d/2;
+    const v = [[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z],[-x,-y,-z],[x,-y,-z],[x,y,-z],[-x,y,-z]];
+    const f = [[0,1,2],[0,2,3],[5,4,7],[5,7,6],[4,0,3],[4,3,7],[1,5,6],[1,6,2],[3,2,6],[3,6,7],[4,5,1],[4,1,0]];
+    return { v, f: f.map((tri) => ({ tri, rgb })) };
+  }
+  function makePyramid(r, h, rgb) {
+    const v = [[0,h,0],[-r,0,r],[r,0,r],[r,0,-r],[-r,0,-r]];
+    const f = [[0,1,2],[0,2,3],[0,3,4],[0,4,1]];
+    return { v, f: f.map((tri) => ({ tri, rgb })) };
+  }
+
+  const MESH = {
+    scout: makeOcta(3.4, 1.4, 3.8, [220, 74, 62]),
+    interceptor: makeOcta(4.2, 1.3, 4.6, [235, 118, 42]),
+    cruiser: makeBox(8.5, 3.8, 12, [100, 120, 148]),
+    turret: makePyramid(4.2, 4.6, [130, 148, 170]),
+    meteor: makeOcta(4.4, 3.8, 4.2, [214, 92, 34]),
+    boss_part: makeOcta(4.5, 4.5, 4.5, [245, 158, 11]),
+    boss_core: makeOcta(6.4, 6.4, 6.4, [255, 76, 56]),
+    ship_hull: makeBox(38, 12, 26, [54, 68, 92]),
+    cannon_hull: makeBox(46, 26, 22, [48, 58, 74]),
+    cannon_barrel: makeBox(14, 14, 36, [28, 36, 48]),
+  };
+
+  // ==================== GAME SIMULATION STATE ====================
+  const cfg = { role: 'pilot', duration: 300, ai: true, startPhase: 0 };
+  const st = {
+    mode: 'lobby', t: 0, phase: 0, lastPhase: -1,
+    hull: 1000, maxHull: 1000, teamScore: 0,
+    steerX: 0, steerY: 0, steerVx: 0, steerVy: 0,
+    inputX: 0, inputY: 0,
+    enemies: [], projs: [], lasers: [], sparks: [], popups: [],
+    cues: new Set(), bossSpawned: false, bossDown: false, cannonSpawned: false, cannonDown: false, cannonCharge: 0,
+    waveT: 1.0, aiT: 0.4, victoryT: 0, shake: 0,
+    crew: SEATS.map((s) => ({ ...s, score: 0, kills: 0, evades: 0, intercepts: 0, charge: 0 })),
+    leftFiring: false, rightFiring: false, fireCd: 0,
+  };
+
+  // Pre-generated deterministic stars, buildings, mountains
+  const stars = Array.from({ length: 160 }, () => ({
+    x: (Math.random() - 0.5) * 420, y: (Math.random() - 0.5) * 260, z: 30 + Math.random() * 260,
+  }));
+  const scenery = Array.from({ length: 44 }, (_, i) => ({
+    side: i % 2 === 0 ? -1 : 1,
+    lane: 40 + (i % 3) * 26 + Math.random() * 14,
+    z: 20 + i * 11,
+    h: 34 + (i * 19) % 72,
+    w: 14 + (i * 7) % 14,
+  }));
+
+  function getPhaseIdx(t, dur) {
+    const f = Math.max(0, Math.min(1, t / dur));
+    for (let i = 0; i < PHASES.length; i++) if (f < PHASES[i].e || i === 5) return i;
+    return 0;
+  }
+
+  function cueOnce(id) {
+    if (st.cues.has(id)) return;
+    st.cues.add(id);
+    audio.speak(id);
+  }
+
+  function showBanner(title, sub, cls = '') {
+    const b = document.getElementById('banner');
+    document.getElementById('b-title').textContent = title;
+    document.getElementById('b-sub').textContent = sub;
+    b.className = `banner ${cls}`;
+    clearTimeout(b._t);
+    b._t = setTimeout(() => b.classList.add('hidden'), 3000);
+  }
+
+  function showComms(sp, en, jp) {
+    const c = document.getElementById('comms');
+    const sEl = document.getElementById('comms-sp');
+    sEl.textContent = sp === 'AI' ? 'DRAGOON AI' : 'COMMANDER';
+    sEl.className = `comms-sp ${sp === 'AI' ? 'ai' : ''}`;
+    document.getElementById('comms-en').textContent = en;
+    document.getElementById('comms-jp').textContent = jp;
+    c.classList.remove('hidden');
+    clearTimeout(c._t);
+    c._t = setTimeout(() => c.classList.add('hidden'), 5000);
+  }
+
+  function startMission() {
+    st.mode = 'playing';
+    st.t = PHASES[cfg.startPhase].s * cfg.duration + 0.05;
+    st.lastPhase = -1;
+    st.hull = 1000; st.teamScore = 0;
+    st.steerX = 0; st.steerY = 0; st.steerVx = 0; st.steerVy = 0;
+    st.enemies = []; st.projs = []; st.lasers = []; st.sparks = []; st.popups = [];
+    st.cues.clear();
+    st.bossSpawned = false; st.bossDown = false;
+    st.cannonSpawned = false; st.cannonDown = false; st.cannonCharge = 0;
+    st.waveT = 0.8; st.victoryT = 0; st.shake = 0;
+    st.crew.forEach((c) => { c.score = 0; c.kills = 0; c.evades = 0; c.intercepts = 0; c.charge = 0; });
+
+    const isPilot = cfg.role === 'pilot';
+    const rb = document.getElementById('role-badge');
+    rb.className = `role-badge ${isPilot ? '' : 'gunner'}`;
+    document.getElementById('role-main').textContent = isPilot ? 'PILOT // 操縦者（あなた）' : 'GUNNER // 砲手（あなた）';
+    document.getElementById('role-sub').textContent = isPilot ? '左パッド（WASD）で回避操舵可能' : '★操縦者: P2 AIパイロットが操縦中';
+    document.getElementById('stick-wrap').classList.toggle('hidden', !isPilot);
+
+    document.getElementById('lobby').classList.add('hidden');
+    document.getElementById('result').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+
+    gyro.recenter();
+    showBanner(
+      isPilot ? '★ YOU ARE THE PILOT' : 'GUNNER STATION READY',
+      isPilot ? 'あなたが操縦者です！左パッドで回避＋左右ボタンで射撃！' : 'スマホの傾きで横160°×上下90°を狙い撃て！',
+      isPilot ? 'warn' : ''
+    );
+  }
+
+  function spawnEnemy(kind, rx, ry, dist, extra = {}) {
+    const hpMap = { scout: 28, interceptor: 44, cruiser: 145, turret: 80, meteor: 45, boss_part: 300, boss_core: 880, cannon_part: 360, cannon_core: 1250 };
+    const radMap = { scout: 3.4, interceptor: 3.8, cruiser: 6.2, turret: 4.4, meteor: 4.5, boss_part: 5.2, boss_core: 7.0, cannon_part: 5.5, cannon_core: 8.2 };
+    const scMap = { scout: 250, interceptor: 400, cruiser: 1200, turret: 650, meteor: 300, boss_part: 2500, boss_core: 8000, cannon_part: 3000, cannon_core: 15000 };
+    st.enemies.push({
+      id: Math.random().toString(36).slice(2),
+      kind, rx, ry, dist,
+      hp: hpMap[kind] || 30, maxHp: hpMap[kind] || 30,
+      rad: radMap[kind] || 3.5, score: scMap[kind] || 250,
+      seed: Math.random() * 6.28, age: 0, ttl: extra.ttl || 15,
+      fireCd: 1.5 + Math.random() * 2.2, slot: extra.slot || null,
+      tx: extra.tx || 0, ty: extra.ty || 0, flash: 0,
+    });
+  }
+
+  function spawnExplosion(x, y, z, scale = 1.4, col = '#ff9f1c') {
+    for (let i = 0; i < Math.min(20, 8 + scale * 4); i++) {
+      const a = Math.random() * 6.28, p = Math.acos(2 * Math.random() - 1), sp = (12 + Math.random() * 24) * Math.sqrt(scale);
+      st.sparks.push({
+        x, y, z, vx: Math.sin(p)*Math.cos(a)*sp, vy: Math.sin(p)*Math.sin(a)*sp, vz: Math.cos(p)*sp,
+        life: 0.45 + Math.random() * 0.4, max: 0.85, col: i % 2 ? col : '#ffe066', sz: 1.5 * scale,
+      });
+    }
+    audio.sfxBoom(scale);
+    if (scale > 2) st.shake = Math.min(1.2, st.shake + scale * 0.22);
+  }
+
+  // Transform world point relative to gunship into camera space (applying gyro ±80° yaw, ±45° pitch)
+  function toCam(wx, wy, wz) {
+    const dx = wx - st.steerX, dy = wy - st.steerY, dz = wz;
+    const cy = Math.cos(-gyro.yaw), sy = Math.sin(-gyro.yaw);
+    const x1 = dx * cy - dz * sy;
+    const z1 = dx * sy + dz * cy;
+    const cp = Math.cos(-gyro.pitch), sp = Math.sin(-gyro.pitch);
+    const y2 = dy * cp - z1 * sp;
+    const z2 = dy * sp + z1 * cp;
+    return [x1, y2, z2];
+  }
+
+  function project(cx, cy, cz) {
+    if (cz <= 1.2) return null;
+    const f = Math.min(W, H) * 0.92;
+    return [W * 0.5 + (cx / cz) * f, H * 0.5 - (cy / cz) * f, f / cz];
+  }
+
+  function fireShot(seatIdx, heavy = false) {
+    if (st.mode !== 'playing') return;
+    const crew = st.crew[seatIdx];
+    if (heavy) {
+      if (crew.charge < 100) return;
+      crew.charge = 0;
+    }
+    const isSelf = seatIdx === 0;
+    if (isSelf) audio.sfxLaser(heavy);
+
+    // For player (seat 0): shoot dead-center of the gyro viewport (0, 0)
+    const cx = W * 0.5, cy = H * 0.5;
+    let hitTarget = null, hitProj = null;
+
+    if (isSelf) {
+      for (let i = st.projs.length - 1; i >= 0; i--) {
+        const pr = st.projs[i];
+        const c = toCam(pr.rx, pr.ry, pr.dist);
+        const s = project(c[0], c[1], c[2]);
+        if (s && Math.hypot(s[0] - cx, s[1] - cy) < 42) { hitProj = i; break; }
+      }
+      if (hitProj === null) {
+        let bestD = 999;
+        for (const e of st.enemies) {
+          const c = toCam(e.rx, e.ry, e.dist);
+          const s = project(c[0], c[1], c[2]);
+          if (!s) continue;
+          const hitR = Math.max(30, Math.min(92, e.rad * s[2] * 1.45));
+          const d = Math.hypot(s[0] - cx, s[1] - cy);
+          if (d < hitR && d < bestD) { bestD = d; hitTarget = e; }
+        }
+      }
+    } else if (st.enemies.length > 0) {
+      hitTarget = st.enemies[Math.floor(Math.random() * st.enemies.length)];
+    }
+
+    // Visual laser beam from seat wing mount to target
+    const mountX = (seatIdx % 2 === 0 ? -1 : 1) * (W * 0.36 - seatIdx * 18);
+    let tx = cx, ty = cy;
+    if (hitTarget) {
+      const c = toCam(hitTarget.rx, hitTarget.ry, hitTarget.dist);
+      const s = project(c[0], c[1], c[2]);
+      if (s) { tx = s[0]; ty = s[1]; }
+    }
+    st.lasers.push({ x0: W * 0.5 + mountX, y0: H + 10, x1: tx, y1: ty, col: heavy ? '#ffffff' : crew.color, w: heavy ? 7 : 2.6, life: heavy ? 0.22 : 0.1 });
+
+    if (hitProj !== null) {
+      const pr = st.projs.splice(hitProj, 1)[0];
+      crew.intercepts++; crew.score += 150; st.teamScore += 150; crew.charge = Math.min(100, crew.charge + 12);
+      spawnExplosion(pr.rx, pr.ry, pr.dist, 1.0, '#22e5ff');
+      st.popups.push({ txt: 'INTERCEPT +150', x: cx, y: cy - 24, col: '#22e5ff', life: 0.9 });
+      return;
+    }
+
+    if (hitTarget) {
+      let dmg = heavy ? 120 : (isSelf ? 24 : 10);
+      const partsLeft = st.enemies.filter((x) => x.kind === (hitTarget.kind === 'boss_core' ? 'boss_part' : hitTarget.kind === 'cannon_core' ? 'cannon_part' : '__')).length;
+      if (partsLeft > 0) dmg = Math.round(dmg * 0.35);
+      if (hitTarget.kind === 'cannon_core' && partsLeft === 0) st.cannonCharge = Math.max(0, st.cannonCharge - (heavy ? 4 : 0.8));
+
+      hitTarget.hp -= dmg;
+      hitTarget.flash = 0.12;
+      if (isSelf && !heavy) crew.charge = Math.min(100, crew.charge + 6);
+
+      if (hitTarget.hp <= 0) {
+        st.enemies = st.enemies.filter((e) => e !== hitTarget);
+        crew.kills++; crew.score += hitTarget.score; st.teamScore += hitTarget.score;
+        if (isSelf) crew.charge = Math.min(100, crew.charge + 14);
+        const big = hitTarget.kind.endsWith('_core') ? 4.2 : hitTarget.kind.endsWith('_part') ? 2.4 : 1.3;
+        spawnExplosion(hitTarget.rx, hitTarget.ry, hitTarget.dist, big, hitTarget.kind.endsWith('_core') ? '#ff4500' : '#ff9f1c');
+        if (isSelf) st.popups.push({ txt: `+${hitTarget.score}`, x: cx, y: cy - 24, col: '#ffd166', life: 0.9 });
+
+        if (hitTarget.kind === 'boss_core') {
+          st.bossDown = true;
+          st.enemies = st.enemies.filter((e) => e.kind !== 'boss_part');
+          st.teamScore += 5000; st.hull = Math.min(st.maxHull, st.hull + 150);
+          cueOnce('battleship_down');
+          showBanner('DREADNOUGHT DESTROYED!', '敵大型戦艦を撃破！ +5,000 BONUS', 'ok');
+        } else if (hitTarget.kind === 'cannon_core') {
+          st.cannonDown = true;
+          st.enemies = st.enemies.filter((e) => e.kind !== 'cannon_part');
+          st.projs = [];
+          st.teamScore += 15000;
+          cueOnce('cannon_down');
+          showBanner('GIANT CANNON DESTROYED!', '敵巨大砲台を撃破！作戦完了！', 'ok');
+          st.mode = 'victory_seq'; st.victoryT = 3.2;
+        }
+      }
+    }
+  }
+
+  function finishMission(win) {
+    st.mode = 'ended';
+    audio.mode = win ? 'victory' : 'lobby';
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('result').classList.remove('hidden');
+    const rt = document.getElementById('res-title');
+    rt.textContent = win ? 'MISSION ACCOMPLISHED' : 'MISSION FAILED';
+    rt.style.color = win ? '#34eb89' : '#ff5c5c';
+    document.getElementById('res-sub').textContent = win ? '敵巨大砲台を撃破し、全作戦目標を達成しました！' : '機体損傷が限界に達しました。再挑戦してください。';
+    document.getElementById('res-score').textContent = st.teamScore.toLocaleString();
+    document.getElementById('res-hull').textContent = `${Math.round((st.hull / st.maxHull) * 100)}%`;
+    const el = Math.round(st.t);
+    document.getElementById('res-time').textContent = `${String(Math.floor(el/60)).padStart(2,'0')}:${String(el%60).padStart(2,'0')}`;
+
+    const rows = st.crew.filter((_, i) => i === 0 || cfg.ai).slice().sort((a, b) => b.score - a.score);
+    const body = document.getElementById('res-body');
+    body.innerHTML = '';
+    rows.forEach((r, idx) => {
+      const tr = document.createElement('tr');
+      const isPilot = (cfg.role === 'pilot' && r.seat === 1) || (cfg.role === 'gunner' && r.seat === 2);
+      tr.innerHTML = `<td>#${idx+1}</td><td style="color:${r.color}">${r.label}${r.seat===1?' (YOU)':' (AI)'}${isPilot?' ★PILOT':''}</td><td>${r.score.toLocaleString()}</td><td>${r.kills}</td><td>${r.evades}/${r.intercepts}</td>`;
+      body.appendChild(tr);
+    });
+  }
+
+  function stepSim(dt) {
+    if (st.mode === 'victory_seq') {
+      st.victoryT -= dt;
+      if (st.victoryT <= 0) finishMission(true);
+      return;
+    }
+    if (st.mode !== 'playing') return;
+
+    st.t += dt;
+    const pIdx = getPhaseIdx(st.t, cfg.duration);
+    const p = PHASES[pIdx];
+    const lp = Math.max(0, Math.min(1, (st.t / cfg.duration - p.s) / Math.max(0.001, p.e - p.s)));
+    st.phase = pIdx;
+
+    if (pIdx !== st.lastPhase) {
+      if (st.lastPhase >= 0) st.hull = Math.min(st.maxHull, st.hull + 120);
+      st.lastPhase = pIdx;
+      audio.mode = p.bgm;
+      showBanner(p.en, p.jp, pIdx === 5 ? 'warn' : '');
+      if (pIdx === 0) cueOnce('launch_init');
+      if (pIdx === 1) cueOnce('space_scouts');
+      if (pIdx === 2) { st.enemies = st.enemies.filter((e) => !e.kind.startsWith('boss_')); cueOnce('reentry_start'); }
+      if (pIdx === 3) cueOnce('city_enter');
+      if (pIdx === 4) cueOnce('mountain_enter');
+      if (pIdx === 5) cueOnce('cannon_sight');
+    }
+
+    // Pilot Steering (if player is Gunner, AI Pilot gently evades)
+    let ix = st.inputX, iy = st.inputY;
+    if (cfg.role === 'gunner') {
+      ix = Math.sin(st.t * 0.9) * 0.45;
+      iy = Math.cos(st.t * 0.7) * 0.35;
+    }
+    st.steerVx += (ix * 34 - st.steerVx * 5.4) * dt;
+    st.steerVy += (iy * 34 - st.steerVy * 5.4) * dt;
+    st.steerX = Math.max(-STEER_X_MAX, Math.min(STEER_X_MAX, st.steerX + st.steerVx * dt));
+    st.steerY = Math.max(-STEER_Y_MAX, Math.min(STEER_Y_MAX, st.steerY + st.steerVy * dt));
+
+    // Spawns (wide panoramic arc so 160°x90° gyro look shines!)
+    st.waveT -= dt;
+    if (pIdx === 0) {
+      if (lp > 0.18) cueOnce('launch_go');
+      if (lp > 0.35 && st.waveT <= 0 && st.enemies.length < 6) {
+        st.waveT = 2.6;
+        for (let i = 0; i < 3; i++) spawnEnemy('scout', (i - 1) * 24 + (Math.random()-0.5)*10, (Math.random()-0.5)*16, 95 + i*10);
+      }
+    } else if (pIdx === 1) {
+      if (lp < 0.3) {
+        if (st.waveT <= 0 && st.enemies.length < 7) {
+          st.waveT = 2.4;
+          spawnEnemy('scout', (Math.random()-0.5)*70, (Math.random()-0.5)*28, 100);
+          spawnEnemy('interceptor', (Math.random()-0.5)*60, (Math.random()-0.5)*24, 110);
+        }
+      } else {
+        cueOnce('battleship_warn');
+        if (!st.bossSpawned) {
+          st.bossSpawned = true;
+          audio.mode = 'boss_ship';
+          showBanner('WARNING // ENEMY DREADNOUGHT', '敵大型戦艦が出現！砲台とコアを叩け！', 'warn');
+          [[-20,8,'TL'],[20,8,'TR'],[-16,-7,'BL'],[16,-7,'BR']].forEach(([x,y,slot]) => spawnEnemy('boss_part', x, y, 86, { ttl: 90, slot }));
+          spawnEnemy('boss_core', 0, 1, 90, { ttl: 90, slot: 'CORE' });
+        }
+        if (!st.bossDown && st.waveT <= 0 && st.enemies.length < 8) {
+          st.waveT = 3.5;
+          spawnEnemy('scout', (Math.random() < 0.5 ? -1 : 1) * 42, (Math.random()-0.5)*22, 82);
+        }
+      }
+    } else if (pIdx === 2) {
+      if (st.waveT <= 0 && st.enemies.length < 7) {
+        st.waveT = 2.1;
+        const tx = (Math.random()-0.5)*14, ty = (Math.random()-0.5)*8;
+        spawnEnemy('meteor', tx*2.2, ty*2.2 + 4, 115, { tx, ty, ttl: 8 });
+        spawnEnemy('interceptor', (Math.random()-0.5)*68, (Math.random()-0.5)*26, 98);
+      }
+    } else if (pIdx === 3) {
+      if (st.waveT <= 0 && st.enemies.length < 8) {
+        st.waveT = 2.3;
+        spawnEnemy('interceptor', (Math.random()-0.5)*66, (Math.random()-0.5)*24, 96);
+        spawnEnemy('turret', (Math.random()<0.5?-1:1)*28, -11, 94, { ttl: 10 });
+        if (lp > 0.35 && !st.enemies.some((e) => e.kind === 'cruiser')) spawnEnemy('cruiser', (Math.random()-0.5)*30, 8, 92, { ttl: 16 });
+      }
+    } else if (pIdx === 4) {
+      if (st.waveT <= 0 && st.enemies.length < 8) {
+        st.waveT = 2.2;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        spawnEnemy('turret', side * 26, -8, 100, { ttl: 10 });
+        spawnEnemy('interceptor', -side * 30, 6 + (Math.random()-0.5)*14, 94);
+      }
+    } else if (pIdx === 5) {
+      if (!st.cannonSpawned) {
+        st.cannonSpawned = true;
+        audio.mode = 'boss_final';
+        showBanner('FINAL TARGET // GIANT CANNON', '敵超巨大砲台！冷却ダクトとコアを撃破せよ！', 'warn');
+        [[-22,12,'TL'],[22,12,'TR'],[-20,-7,'BL'],[20,-7,'BR']].forEach(([x,y,slot]) => spawnEnemy('cannon_part', x, y, 98, { ttl: 120, slot }));
+        spawnEnemy('cannon_core', 0, 3, 104, { ttl: 120, slot: 'CORE' });
+      }
+      if (!st.cannonDown) {
+        st.cannonCharge = Math.min(100, st.cannonCharge + (100 / Math.max(24, cfg.duration * (50/300) * 0.9)) * dt);
+        if (st.cannonCharge >= 78) cueOnce('cannon_charge');
+        if (st.waveT <= 0 && st.enemies.length < 7) {
+          st.waveT = 3.8;
+          spawnEnemy('interceptor', (Math.random()-0.5)*68, 10, 86);
+        }
+      }
+    }
+
+    // Update enemies
+    const sway = Math.sin(st.t * 0.5) * 7;
+    for (let i = st.enemies.length - 1; i >= 0; i--) {
+      const e = st.enemies[i];
+      e.age += dt;
+      if (e.flash > 0) e.flash -= dt;
+      if (e.kind.startsWith('boss_') || e.kind.startsWith('cannon_')) {
+        const map = { TL:[-21,10,92], TR:[21,10,92], BL:[-18,-7,92], BR:[18,-7,92], CORE:[0,2,96] };
+        const [ox, oy, od] = map[e.slot] || [0,0,94];
+        e.rx = ox + sway; e.ry = oy; e.dist = od;
+      } else if (e.kind === 'meteor') {
+        e.dist -= 30 * dt;
+        e.rx += (e.tx - e.rx) * dt * 1.4;
+        e.ry += (e.ty - e.ry) * dt * 1.4;
+        if (e.dist <= 6) {
+          const hit = Math.hypot(e.rx - st.steerX, e.ry - st.steerY) < 4.4;
+          if (hit) applyDamage(60); else awardEvade();
+          st.enemies.splice(i, 1);
+          continue;
+        }
+      } else {
+        e.dist -= (e.dist > 52 ? 15 : e.age > e.ttl * 0.7 ? 24 : 2) * dt;
+        e.rx += Math.cos(e.age * 1.4 + e.seed) * 10 * dt;
+        e.ry += Math.sin(e.age * 1.1 + e.seed) * 5 * dt;
+      }
+
+      e.fireCd -= dt;
+      if (e.fireCd <= 0 && e.dist > 28 && st.projs.length < 7) {
+        e.fireCd = 2.6 + Math.random() * 1.6;
+        st.projs.push({
+          sx: e.rx, sy: e.ry, sd: e.dist,
+          tx: Math.max(-STEER_X_MAX*0.8, Math.min(STEER_X_MAX*0.8, st.steerX + (Math.random()-0.5)*3.4)),
+          ty: Math.max(-STEER_Y_MAX*0.8, Math.min(STEER_Y_MAX*0.8, st.steerY + (Math.random()-0.5)*2.4)),
+          rx: e.rx, ry: e.ry, dist: e.dist, p: 0, dur: 2.5,
+          heavy: e.kind.startsWith('boss_') || e.kind.startsWith('cannon_'),
+        });
+      }
+      if (e.age > e.ttl || e.dist < 5) st.enemies.splice(i, 1);
+    }
+
+    // Update incoming projectiles
+    for (let i = st.projs.length - 1; i >= 0; i--) {
+      const pr = st.projs[i];
+      pr.p += dt / pr.dur;
+      pr.rx = pr.sx * (1 - pr.p) + pr.tx * pr.p;
+      pr.ry = pr.sy * (1 - pr.p) + pr.ty * pr.p;
+      pr.dist = pr.sd * (1 - pr.p) + 3 * pr.p;
+      if (pr.p >= 1) {
+        st.projs.splice(i, 1);
+        if (Math.hypot(pr.tx - st.steerX, pr.ty - st.steerY) < (pr.heavy ? 4.4 : 3.5)) applyDamage(pr.heavy ? 58 : 36);
+        else awardEvade();
+      }
+    }
+
+    // AI Wingmen support fire
+    if (cfg.ai) {
+      st.aiT -= dt;
+      if (st.aiT <= 0 && st.enemies.length > 0) {
+        st.aiT = 0.55;
+        fireShot(1 + Math.floor(Math.random() * 5), false);
+      }
+    }
+
+    // Hold-to-fire
+    if (st.leftFiring || st.rightFiring) {
+      st.fireCd -= dt;
+      if (st.fireCd <= 0) { st.fireCd = 0.13; fireShot(0, false); }
+    }
+
+    if (st.hull <= 0) { st.hull = 0; cueOnce('failed'); finishMission(false); }
+    else if (st.t >= cfg.duration && !st.cannonDown) { st.hull = 0; cueOnce('failed'); finishMission(false); }
+  }
+
+  function applyDamage(amt) {
+    st.hull = Math.max(0, st.hull - amt);
+    st.shake = 0.7;
+    audio.sfxChime(false);
+    const fl = document.getElementById('dmg-flash');
+    fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 180);
+    st.popups.push({ txt: `HULL -${amt}`, x: W * 0.5, y: H * 0.42, col: '#ff5c5c', life: 0.9 });
+  }
+
+  function awardEvade() {
+    const pIdx = cfg.role === 'pilot' ? 0 : 1;
+    st.crew[pIdx].evades++; st.crew[pIdx].score += 150; st.teamScore += 150;
+    if (cfg.role === 'pilot') {
+      audio.sfxChime(true);
+      st.popups.push({ txt: 'PILOT EVADE! +150', x: W * 0.5, y: H * 0.62, col: '#34eb89', life: 0.9 });
+    }
+  }
+
+  // ==================== 3D POLYGON DRAWER ====================
+  const LIGHT = [0.42, 0.72, -0.55];
+  function draw3DMesh(mesh, wx, wy, wz, scale, flash, trisOut) {
+    const verts = mesh.v.map((v) => toCam(wx + v[0]*scale, wy + v[1]*scale, wz + v[2]*scale));
+    for (const face of mesh.f) {
+      const a = verts[face.tri[0]], b = verts[face.tri[1]], c = verts[face.tri[2]];
+      if (a[2] <= 2 || b[2] <= 2 || c[2] <= 2) continue;
+      const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+      const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+      const nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const lit = Math.max(0.32, Math.min(1.15, 0.55 + ((nx/nl)*LIGHT[0] + (ny/nl)*LIGHT[1] + (nz/nl)*LIGHT[2]) * 0.55));
+      const p0 = project(a[0], a[1], a[2]), p1 = project(b[0], b[1], b[2]), p2 = project(c[0], c[1], c[2]);
+      if (!p0 || !p1 || !p2) continue;
+      const col = flash
+        ? 'rgb(255,250,220)'
+        : `rgb(${Math.min(255, (face.rgb[0]*lit)|0)},${Math.min(255, (face.rgb[1]*lit)|0)},${Math.min(255, (face.rgb[2]*lit)|0)})`;
+      trisOut.push({ z: (a[2]+b[2]+c[2])/3, p0, p1, p2, col });
+    }
+  }
+
+  function render(dt) {
+    gyro.update(dt);
+    if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 2.8);
+    const sx = st.shake ? (Math.random()-0.5)*14*st.shake : 0;
+    const sy = st.shake ? (Math.random()-0.5)*14*st.shake : 0;
+
+    // 1. Dynamic 6-phase Sky Background
+    const skyGrads = [
+      ['#020611', '#071124'], // Launch
+      ['#02050f', '#091529'], // Space
+      ['#3b0f06', '#d9531e'], // Re-entry
+      ['#1b3556', '#d97742'], // City sunset
+      ['#14243b', '#334d68'], // Mountain twilight
+      ['#1a111a', '#4d231c'], // Cannon fortress
+    ];
+    const [topC, botC] = skyGrads[st.mode === 'playing' || st.mode === 'victory_seq' ? st.phase : 0];
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, topC); g.addColorStop(1, botC);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // 2. Stars & Speed Lines
+    if (st.phase <= 1 || st.phase >= 4 || st.mode !== 'playing') {
+      ctx.fillStyle = 'rgba(230,244,255,0.85)';
+      for (const s of stars) {
+        s.z -= 75 * dt;
+        if (s.z < 5) s.z += 260;
+        const c = toCam(s.x, s.y, s.z);
+        const p = project(c[0], c[1], c[2]);
+        if (p && p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < H) {
+          ctx.fillRect(p[0], p[1], 2, 2);
+        }
+      }
+    }
+
+    // Re-entry fiery plasma streaks
+    if (st.mode === 'playing' && st.phase === 2) {
+      ctx.strokeStyle = 'rgba(255, 138, 43, 0.65)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * 6.28 + st.t * 0.4;
+        const r1 = Math.min(W, H) * (0.28 + ((st.t * 2 + i * 0.37) % 1) * 0.38);
+        ctx.beginPath();
+        ctx.moveTo(W*0.5 + Math.cos(ang)*r1, H*0.5 + Math.sin(ang)*r1*0.7);
+        ctx.lineTo(W*0.5 + Math.cos(ang)*(r1+48), H*0.5 + Math.sin(ang)*(r1+48)*0.7);
+        ctx.stroke();
+      }
+    }
+
+    // 3. Collect 3D Scenery & Entity Polygons
+    const tris = [];
+    const scrollSpd = st.phase === 0 ? 55 : 95;
+    for (const sc of scenery) {
+      sc.z -= scrollSpd * dt;
+      if (sc.z < 8) sc.z += 480;
+      if (st.phase === 0 || st.mode !== 'playing') {
+        // Carrier Launch Bay Rib Pillars
+        if (sc.z < 240) draw3DMesh(makeBox(4, 28, 4, [55, 76, 106]), sc.side * 26, 0, sc.z, 1, false, tris);
+      } else if (st.phase === 3) {
+        // Futuristic Metropolis Skyscrapers
+        draw3DMesh(makeBox(sc.w, sc.h, sc.w, [62, 82, 108]), sc.side * sc.lane, -30 + sc.h * 0.45, sc.z, 1, false, tris);
+      } else if (st.phase === 4 || st.phase === 5) {
+        // Alpine Low-Poly Mountain Peaks
+        draw3DMesh(makePyramid(sc.w * 2.2, sc.h * 1.4, st.phase === 4 ? [82, 98, 94] : [86, 68, 64]), sc.side * (sc.lane + 14), -32, sc.z, 1, false, tris);
+      }
+    }
+
+    // Boss background hulls
+    const shipCore = st.enemies.find((e) => e.kind === 'boss_core');
+    if (shipCore) draw3DMesh(MESH.ship_hull, shipCore.rx, shipCore.ry, shipCore.dist + 14, 1, false, tris);
+    const cannonCore = st.enemies.find((e) => e.kind === 'cannon_core');
+    if (cannonCore) {
+      draw3DMesh(MESH.cannon_hull, cannonCore.rx, cannonCore.ry - 6, cannonCore.dist + 16, 1, false, tris);
+      draw3DMesh(MESH.cannon_barrel, cannonCore.rx, cannonCore.ry + 2, cannonCore.dist + 4, 1, false, tris);
+    }
+
+    // Enemy meshes
+    for (const e of st.enemies) {
+      const m = e.kind.endsWith('_core') ? MESH.boss_core : e.kind.endsWith('_part') ? MESH.boss_part : (MESH[e.kind] || MESH.scout);
+      draw3DMesh(m, e.rx, e.ry, e.dist, 1, e.flash > 0, tris);
+    }
+
+    // Painter's depth sort (far -> near)
+    tris.sort((a, b) => b.z - a.z);
+    for (const t of tris) {
+      ctx.fillStyle = t.col;
+      ctx.beginPath();
+      ctx.moveTo(t.p0[0], t.p0[1]);
+      ctx.lineTo(t.p1[0], t.p1[1]);
+      ctx.lineTo(t.p2[0], t.p2[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. Incoming Projectiles, Lasers, Explosions, Lock Brackets, Off-screen Arrows
+    if (st.mode === 'playing' || st.mode === 'victory_seq') {
+      for (const pr of st.projs) {
+        const c = toCam(pr.rx, pr.ry, pr.dist);
+        const s = project(c[0], c[1], c[2]);
+        if (!s) continue;
+        const r = Math.max(5, Math.min(24, (pr.heavy ? 2.4 : 1.5) * s[2]));
+        ctx.fillStyle = pr.heavy ? '#ff4500' : '#ffb82e';
+        ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 6.28); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(s[0], s[1]-r-5); ctx.lineTo(s[0]+r+5, s[1]); ctx.lineTo(s[0], s[1]+r+5); ctx.lineTo(s[0]-r-5, s[1]); ctx.closePath(); ctx.stroke();
+      }
+
+      // Enemy Lock Brackets & Off-screen Arrows
+      for (const e of st.enemies) {
+        const c = toCam(e.rx, e.ry, e.dist);
+        const s = project(c[0], c[1], c[2]);
+        const onScr = s && c[2] > 2 && s[0] > 18 && s[0] < W - 18 && s[1] > 18 && s[1] < H - 18;
+        const isBoss = e.kind.startsWith('boss_') || e.kind.startsWith('cannon_');
+        if (onScr) {
+          const sz = isBoss ? 22 : 14;
+          ctx.strokeStyle = isBoss ? '#ff5c5c' : '#34eb89';
+          ctx.lineWidth = isBoss ? 2 : 1.4;
+          ctx.strokeRect(s[0] - sz, s[1] - sz, sz * 2, sz * 2);
+          if (e.maxHp > 45) {
+            ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(s[0]-sz, s[1]+sz+3, sz*2, 4);
+            ctx.fillStyle = isBoss ? '#ff5c5c' : '#34eb89'; ctx.fillRect(s[0]-sz, s[1]+sz+3, sz*2*(e.hp/e.maxHp), 4);
+          }
+        } else {
+          // Off-screen indicator arrow around cockpit edge!
+          const ang = Math.atan2(-c[1], c[0]);
+          const ax = W*0.5 + Math.cos(ang)*W*0.42, ay = H*0.5 + Math.sin(ang)*H*0.36;
+          ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+          ctx.fillStyle = isBoss ? '#ff5c5c' : '#fbbf24';
+          ctx.beginPath(); ctx.moveTo(11,0); ctx.lineTo(-6,-6); ctx.lineTo(-3,0); ctx.lineTo(-6,6); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Lasers
+      for (let i = st.lasers.length - 1; i >= 0; i--) {
+        const l = st.lasers[i]; l.life -= dt;
+        if (l.life <= 0) { st.lasers.splice(i, 1); continue; }
+        ctx.strokeStyle = l.col; ctx.lineWidth = l.w; ctx.globalAlpha = Math.min(1, l.life * 9);
+        ctx.beginPath(); ctx.moveTo(l.x0, l.y0); ctx.lineTo(l.x1, l.y1); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // Explosion Sparks
+      for (let i = st.sparks.length - 1; i >= 0; i--) {
+        const sp = st.sparks[i]; sp.life -= dt;
+        if (sp.life <= 0) { st.sparks.splice(i, 1); continue; }
+        sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.z += sp.vz * dt;
+        const c = toCam(sp.x, sp.y, sp.z), s = project(c[0], c[1], c[2]);
+        if (s) {
+          ctx.fillStyle = sp.col; ctx.globalAlpha = sp.life / sp.max;
+          const r = Math.max(2, sp.sz * s[2] * 0.5);
+          ctx.fillRect(s[0] - r/2, s[1] - r/2, r, r);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // 5. Cockpit Overlay: 160° Yaw Bar + 90° Pitch Bar + Pilot Artificial Horizon + Center Reticle
+      drawCockpitOverlay(dt);
+    }
+
+    ctx.restore();
+  }
+
+  function drawCockpitOverlay(dt) {
+    const yawDeg = Math.round(gyro.yaw / DEG);
+    const pitchDeg = Math.round(gyro.pitch / DEG);
+
+    // Top 160° Yaw Compass (-80° .. +80°)
+    const bw = Math.min(220, W * 0.34), bx = W*0.5 - bw*0.5, by = 52;
+    ctx.strokeStyle = 'rgba(34,229,255,0.4)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by); ctx.stroke();
+    const yx = bx + bw * (0.5 - yawDeg / 160);
+    ctx.fillStyle = '#22e5ff';
+    ctx.beginPath(); ctx.moveTo(yx, by+2); ctx.lineTo(yx-5, by+9); ctx.lineTo(yx+5, by+9); ctx.closePath(); ctx.fill();
+
+    // Right 90° Pitch Scale (+45° .. -45°)
+    const bh = Math.min(120, H * 0.3), px = W - 16, py = H*0.5 - bh*0.5;
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + bh); ctx.stroke();
+    const ppy = py + bh * (0.5 - pitchDeg / 90);
+    ctx.fillRect(px - 6, ppy - 2, 9, 4);
+
+    // Pilot Artificial Horizon (Only visible when YOU are the Pilot!)
+    if (cfg.role === 'pilot') {
+      const hx = W*0.5 + (st.steerX / STEER_X_MAX) * 38;
+      const hy = H*0.5 - (st.steerY / STEER_Y_MAX) * 24;
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(-st.steerVx * 0.018);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)'; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-70, 0); ctx.lineTo(-34, 0); ctx.lineTo(-34, 7);
+      ctx.moveTo(70, 0); ctx.lineTo(34, 0); ctx.lineTo(34, 7);
+      ctx.stroke(); ctx.restore();
+    }
+
+    // Center Gunner Reticle
+    const ready = st.crew[0].charge >= 100;
+    ctx.save(); ctx.translate(W*0.5, H*0.5);
+    ctx.strokeStyle = '#22e5ff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.28); ctx.stroke();
+    if (ready) { ctx.strokeStyle = '#34eb89'; ctx.beginPath(); ctx.arc(0, 0, 26, 0, 6.28); ctx.stroke(); }
+    ctx.strokeStyle = '#22e5ff';
+    ctx.beginPath();
+    ctx.moveTo(-27,0); ctx.lineTo(-15,0); ctx.moveTo(15,0); ctx.lineTo(27,0);
+    ctx.moveTo(0,-27); ctx.lineTo(0,-15); ctx.moveTo(0,15); ctx.lineTo(0,27);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, 6.28); ctx.fill();
+    ctx.font = '700 10px ui-monospace, monospace'; ctx.fillStyle = '#22e5ff'; ctx.textAlign = 'center';
+    ctx.fillText(`P1${cfg.role === 'pilot' ? ' ★PILOT' : ''}${ready ? ' [PLASMA]' : ''}`, 0, 34);
+    ctx.restore();
+
+    // Floating Popups
+    for (let i = st.popups.length - 1; i >= 0; i--) {
+      const po = st.popups[i]; po.life -= dt; po.y -= 36 * dt;
+      if (po.life <= 0) { st.popups.splice(i, 1); continue; }
+      ctx.save(); ctx.globalAlpha = Math.min(1, po.life * 1.4);
+      ctx.font = '900 13px ui-monospace, monospace'; ctx.fillStyle = po.col; ctx.textAlign = 'center';
+      ctx.fillText(po.txt, po.x, po.y); ctx.restore();
+    }
+  }
+
+  function updateDomHud() {
+    if (st.mode !== 'playing' && st.mode !== 'victory_seq') return;
+    const p = PHASES[st.phase];
+    document.getElementById('hud-phase-en').textContent = p.en;
+    document.getElementById('hud-phase-jp').textContent = p.jp;
+    const rem = Math.max(0, Math.ceil(cfg.duration - st.t));
+    document.getElementById('hud-time').textContent = `${String(Math.floor(rem/60)).padStart(2,'0')}:${String(rem%60).padStart(2,'0')}`;
+    document.getElementById('hud-score').textContent = String(st.teamScore).padStart(6, '0');
+
+    const hpPct = Math.round((st.hull / st.maxHull) * 100);
+    document.getElementById('hull-pct').textContent = `${hpPct}%`;
+    const hf = document.getElementById('hull-fill');
+    hf.style.width = `${hpPct}%`;
+    hf.className = `fill-hull ${hpPct <= 28 ? 'danger' : hpPct <= 55 ? 'warn' : ''}`;
+
+    const ch = Math.round(st.crew[0].charge);
+    document.getElementById('plasma-pct').textContent = ch >= 100 ? 'READY!' : `${ch}%`;
+    document.getElementById('plasma-btn').classList.toggle('ready', ch >= 100);
+
+    document.getElementById('gyro-deg').textContent = `${Math.round(gyro.yaw/DEG)}° / ${Math.round(gyro.pitch/DEG)}°`;
+    const hd = document.getElementById('helm-dot');
+    hd.style.left = `${50 + (st.steerX / STEER_X_MAX) * 40}%`;
+    hd.style.top = `${50 - (st.steerY / STEER_Y_MAX) * 38}%`;
+
+    // Boss HUD
+    const bossTargets = st.enemies.filter((e) => e.kind.startsWith('boss_') || e.kind.startsWith('cannon_'));
+    const bb = document.getElementById('boss-bar');
+    if (bossTargets.length > 0) {
+      bb.classList.remove('hidden');
+      const isCannon = bossTargets.some((e) => e.kind.startsWith('cannon_'));
+      const hp = bossTargets.reduce((a, b) => a + Math.max(0, b.hp), 0);
+      const maxHp = bossTargets.reduce((a, b) => a + b.maxHp, 0);
+      const parts = bossTargets.filter((e) => e.kind.endsWith('_part')).length;
+      document.getElementById('boss-name').textContent = isCannon ? 'GIANT CANNON // 敵超巨大砲台' : 'ZOL-DREADNOUGHT // 敵大型戦艦';
+      document.getElementById('boss-parts').textContent = parts > 0 ? `SUB-PARTS: ${parts}` : 'CORE EXPOSED!';
+      document.getElementById('boss-fill').style.width = `${(hp / Math.max(1, maxHp)) * 100}%`;
+      const cr = document.getElementById('boss-charge-row');
+      cr.classList.toggle('hidden', !isCannon);
+      if (isCannon) {
+        document.getElementById('boss-charge-fill').style.width = `${st.cannonCharge}%`;
+        document.getElementById('boss-charge-pct').textContent = `${Math.round(st.cannonCharge)}%`;
+      }
+    } else {
+      bb.classList.add('hidden');
+    }
+
+    // 6-seat crew strip
+    const row = document.getElementById('crew-row');
+    row.innerHTML = st.crew.map((c, idx) => {
+      const isPilot = (cfg.role === 'pilot' && idx === 0) || (cfg.role === 'gunner' && idx === 1);
+      const show = idx === 0 || cfg.ai;
+      return `<div class="crew-cell ${idx===0?'self':''} ${isPilot?'pilot':''}">
+        <div class="cc-id" style="color:${c.color}">${c.label}${isPilot?'★':''}</div>
+        <div class="cc-sc">${show ? String(c.score).padStart(5,'0') : '-----'}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // ==================== UI & TOUCH CONTROLS WIRING ====================
+  document.querySelectorAll('[data-role]').forEach((btn) => btn.addEventListener('click', () => {
+    cfg.role = btn.dataset.role;
+    document.querySelectorAll('[data-role]').forEach((b) => b.classList.remove('active-amber', 'active'));
+    btn.classList.add(cfg.role === 'pilot' ? 'active-amber' : 'active');
+    const pb = document.getElementById('lobby-pilot-banner');
+    pb.className = `pilot-banner ${cfg.role === 'pilot' ? '' : 'gunner'}`;
+    document.getElementById('lobby-pilot-msg').textContent = cfg.role === 'pilot'
+      ? '★ 現在の役割：操縦者（PILOT）— 機体回避操舵＋射撃を担当'
+      : '現在の役割：砲手（GUNNER）— ★操縦者は P2 AIパイロットが担当';
+  }));
+
+  document.querySelectorAll('[data-dur]').forEach((btn) => btn.addEventListener('click', () => {
+    cfg.duration = Number(btn.dataset.dur);
+    document.querySelectorAll('[data-dur]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  }));
+
+  document.querySelectorAll('[data-startphase]').forEach((btn) => btn.addEventListener('click', () => {
+    cfg.startPhase = Number(btn.dataset.startphase);
+    document.querySelectorAll('[data-startphase]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  }));
+
+  document.getElementById('btn-ai-toggle').addEventListener('click', (e) => {
+    cfg.ai = !cfg.ai;
+    e.target.textContent = `AI 5人: ${cfg.ai ? 'ON' : 'OFF'}`;
+    e.target.classList.toggle('active', cfg.ai);
+  });
+
+  document.getElementById('btn-gyro-opt').addEventListener('click', (e) => {
+    gyro.wantOn = !gyro.wantOn;
+    e.target.textContent = `ジャイロ: ${gyro.wantOn ? 'ON' : 'OFF'}`;
+    e.target.classList.toggle('active-amber', gyro.wantOn);
+  });
+
+  function toggleBgm() {
+    audio.bgmOn = !audio.bgmOn;
+    if (audio.bgmGain && audio.ctx) audio.bgmGain.gain.setTargetAtTime(audio.bgmOn ? 0.24 : 0, audio.ctx.currentTime, 0.04);
+    document.getElementById('btn-bgm-opt').textContent = `BGM: ${audio.bgmOn ? 'ON' : 'OFF'}`;
+    document.getElementById('btn-bgm-opt').classList.toggle('active', audio.bgmOn);
+    document.getElementById('btn-hud-bgm').classList.toggle('off', !audio.bgmOn);
+  }
+  function toggleVox() {
+    audio.voxOn = !audio.voxOn;
+    document.getElementById('btn-vox-opt').textContent = `英語音声: ${audio.voxOn ? 'ON' : 'OFF'}`;
+    document.getElementById('btn-vox-opt').classList.toggle('active', audio.voxOn);
+    document.getElementById('btn-hud-vox').classList.toggle('off', !audio.voxOn);
+  }
+  document.getElementById('btn-bgm-opt').addEventListener('click', toggleBgm);
+  document.getElementById('btn-hud-bgm').addEventListener('click', toggleBgm);
+  document.getElementById('btn-vox-opt').addEventListener('click', toggleVox);
+  document.getElementById('btn-hud-vox').addEventListener('click', toggleVox);
+
+  document.getElementById('btn-hud-gyro').addEventListener('click', async () => {
+    if (gyro.enabled) { gyro.disable(); showBanner('GYRO OFF', '画面ドラッグで横160°×上下90°を操作できます'); }
+    else {
+      const ok = await gyro.enable();
+      showBanner(ok ? 'GYRO ON' : 'GYRO UNAVAILABLE', ok ? 'スマホ傾きで照準（横160°×上下90°）' : 'センサー非対応のためドラッグ操作を使用してください', ok ? 'ok' : 'warn');
+    }
+    document.getElementById('btn-hud-gyro').className = `mbtn ${gyro.enabled ? 'on-amber' : 'off'}`;
+  });
+  document.getElementById('btn-hud-ctr').addEventListener('click', () => {
+    gyro.recenter();
+    st.popups.push({ txt: 'CENTER RESET', x: W*0.5, y: H*0.44, col: '#22e5ff', life: 0.8 });
+  });
+
+  document.getElementById('btn-launch').addEventListener('click', async () => {
+    audio.unlock();
+    if (gyro.wantOn) await gyro.enable();
+    document.getElementById('btn-hud-gyro').className = `mbtn ${gyro.enabled ? 'on-amber' : 'off'}`;
+    startMission();
+  });
+  document.getElementById('btn-retry').addEventListener('click', () => {
+    st.mode = 'lobby'; audio.mode = 'lobby';
+    document.getElementById('result').classList.add('hidden');
+    document.getElementById('lobby').classList.remove('hidden');
+  });
+
+  // Left & Right Bottom Fire Buttons (multi-touch)
+  function bindFire(id, key) {
+    const el = document.getElementById(id);
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+      st[key] = true; el.classList.add('pressed');
+      if (st.leftFiring && st.rightFiring && st.crew[0].charge >= 100) fireShot(0, true);
+      else { fireShot(0, false); st.fireCd = 0.13; }
+    });
+    const up = () => { st[key] = false; el.classList.remove('pressed'); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+  bindFire('fire-left', 'leftFiring');
+  bindFire('fire-right', 'rightFiring');
+
+  document.getElementById('plasma-btn').addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (st.crew[0].charge >= 100) fireShot(0, true);
+  });
+
+  // Pilot Virtual Steering Stick
+  const stickPad = document.getElementById('stick-pad');
+  const stickKnob = document.getElementById('stick-knob');
+  let stickPid = null;
+  function moveStick(cx, cy) {
+    const r = stickPad.getBoundingClientRect();
+    let dx = cx - (r.left + r.width/2), dy = cy - (r.top + r.height/2);
+    const maxR = r.width * 0.36, len = Math.hypot(dx, dy);
+    if (len > maxR) { dx = dx/len*maxR; dy = dy/len*maxR; }
+    stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    st.inputX = dx / maxR; st.inputY = -dy / maxR;
+  }
+  stickPad.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); stickPad.setPointerCapture(e.pointerId); stickPid = e.pointerId; moveStick(e.clientX, e.clientY); });
+  stickPad.addEventListener('pointermove', (e) => { if (stickPid === e.pointerId) moveStick(e.clientX, e.clientY); });
+  const endStick = (e) => { if (stickPid !== e.pointerId) return; stickPid = null; st.inputX = 0; st.inputY = 0; stickKnob.style.transform = 'translate(-50%,-50%)'; };
+  stickPad.addEventListener('pointerup', endStick); stickPad.addEventListener('pointercancel', endStick);
+
+  // Open-canvas touch drag fallback for 160° x 90° look
+  let dragPid = null, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', (e) => { if (st.mode !== 'playing') return; dragPid = e.pointerId; lx = e.clientX; ly = e.clientY; });
+  canvas.addEventListener('pointermove', (e) => {
+    if (dragPid !== e.pointerId) return;
+    gyro.drag(-(e.clientX - lx) * 0.0045, -(e.clientY - ly) * 0.0045);
+    lx = e.clientX; ly = e.clientY;
+  });
+  const endDrag = (e) => { if (dragPid === e.pointerId) dragPid = null; };
+  canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+  // Keyboard fallback (WASD + Space)
+  const keys = new Set();
+  window.addEventListener('keydown', (e) => {
+    if (st.mode !== 'playing') return;
+    if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) { keys.add(e.code); updateKeySteer(); }
+    else if (e.code === 'Space') fireShot(0, true);
+  });
+  window.addEventListener('keyup', (e) => { keys.delete(e.code); updateKeySteer(); });
+  function updateKeySteer() {
+    if (stickPid !== null) return;
+    st.inputX = (keys.has('KeyD')||keys.has('ArrowRight')?1:0) - (keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+    st.inputY = (keys.has('KeyW')||keys.has('ArrowUp')?1:0) - (keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+  }
+
+  // Main 60fps loop
+  let prev = performance.now(), hudTick = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000));
+    prev = now;
+    stepSim(dt);
+    render(dt);
+    hudTick += dt;
+    if (hudTick > 0.08) { hudTick = 0; updateDomHud(); }
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

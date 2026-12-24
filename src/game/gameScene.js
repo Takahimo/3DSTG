@@ -52,6 +52,8 @@ export class GameScene {
     this.targetSteerY = 0;
     this.steerVx = 0;
     this.steerVy = 0;
+    this.lookYaw = 0;   // ±80° (160° horizontal)
+    this.lookPitch = 0; // ±45° (90° vertical)
     this.shakeIntensity = 0;
     this.elapsed = 0;
     this.active = false;
@@ -61,6 +63,9 @@ export class GameScene {
     this._vec = new THREE.Vector3();
     this._raycaster = new THREE.Raycaster();
     this._tempPos = new THREE.Vector3();
+    this._lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._lookQuat = new THREE.Quaternion();
+    this._baseQuat = new THREE.Quaternion();
 
     window.addEventListener('resize', () => this.onResize());
   }
@@ -354,29 +359,51 @@ export class GameScene {
     this.shakeIntensity = Math.min(1.4, this.shakeIntensity + amount);
   }
 
+  setLookAngles(yawRad, pitchRad) {
+    this.lookYaw = yawRad || 0;
+    this.lookPitch = pitchRad || 0;
+  }
+
   /**
-   * Projects active enemies & incoming projectiles to screen coordinates for crisp HUD brackets.
+   * Projects active enemies & incoming projectiles to screen coordinates,
+   * including off-screen edge directions so players using 160°x90° gyro look can track flankers!
    */
   getScreenTargets() {
     const targets = [];
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const camInv = this.camera.matrixWorldInverse;
 
     for (const [id, entry] of this.enemyMeshes.entries()) {
+      this._tempPos.copy(entry.mesh.position).applyMatrix4(camInv);
+      const inFront = this._tempPos.z < -0.5;
       this._vec.copy(entry.mesh.position).project(this.camera);
-      if (this._vec.z > 1 || this._vec.z < -1) continue;
-      if (Math.abs(this._vec.x) > 1.05 || Math.abs(this._vec.y) > 1.05) continue;
-      targets.push({
-        id,
-        type: 'enemy',
-        kind: entry.data.kind,
-        name: entry.data.name,
-        hp: entry.data.hp,
-        maxHp: entry.data.maxHp,
-        sx: (this._vec.x * 0.5 + 0.5) * w,
-        sy: (-this._vec.y * 0.5 + 0.5) * h,
-        isBoss: entry.data.kind.startsWith('boss_'),
-      });
+
+      const onScreen = inFront && Math.abs(this._vec.x) <= 0.98 && Math.abs(this._vec.y) <= 0.98;
+      if (onScreen) {
+        targets.push({
+          id,
+          type: 'enemy',
+          offscreen: false,
+          kind: entry.data.kind,
+          name: entry.data.name,
+          hp: entry.data.hp,
+          maxHp: entry.data.maxHp,
+          sx: (this._vec.x * 0.5 + 0.5) * w,
+          sy: (-this._vec.y * 0.5 + 0.5) * h,
+          isBoss: entry.data.kind.startsWith('boss_'),
+        });
+      } else {
+        // Compute directional angle in camera XY space for off-screen edge arrow
+        const angle = Math.atan2(-this._tempPos.y, this._tempPos.x);
+        targets.push({
+          id,
+          type: 'enemy',
+          offscreen: true,
+          angle,
+          isBoss: entry.data.kind.startsWith('boss_'),
+        });
+      }
     }
 
     for (const [id, entry] of this.projMeshes.entries()) {
@@ -386,6 +413,7 @@ export class GameScene {
       targets.push({
         id,
         type: 'proj',
+        offscreen: false,
         isHeavy: entry.data.isHeavy,
         sx: (this._vec.x * 0.5 + 0.5) * w,
         sy: (-this._vec.y * 0.5 + 0.5) * h,
@@ -433,8 +461,11 @@ export class GameScene {
       ahead.y + this.steerY * 0.35,
       ahead.z - 45
     );
-    // Apply natural rail bank + pilot steering bank roll!
-    this.camera.rotation.z += rail.bank - this.steerVx * 0.014;
+    // Apply natural rail bank + pilot steering bank roll + wide-field gyro look (±80° yaw, ±45° pitch)
+    this._baseQuat.copy(this.camera.quaternion);
+    this._lookEuler.set(this.lookPitch, this.lookYaw, rail.bank - this.steerVx * 0.014, 'YXZ');
+    this._lookQuat.setFromEuler(this._lookEuler);
+    this.camera.quaternion.copy(this._baseQuat).multiply(this._lookQuat);
 
     // Update 6-phase world atmosphere & scenery
     this.world.update(rail, this.camera.position, dt, this.elapsed);
