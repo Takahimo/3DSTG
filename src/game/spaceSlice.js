@@ -105,7 +105,8 @@ export class SpaceSlice {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x04060c);
     this.scene.fog = new THREE.Fog(0x04060c, 1100, 5400);
-    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 14000);
+    // コックピット視点（自機モデルは表示しない一人称）。FOVは縦64°基準
+    this.camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.1, 14000);
     this.rig = new THREE.Group();          // レール上の自機位置・姿勢
     this.rig.add(this.camera);
     this.scene.add(this.rig);
@@ -546,11 +547,13 @@ export class SpaceSlice {
 
   _buildSwarm() {
     const r = rng(424242);
+    // 戦闘しない背景雑魚は、倒せないと認識できるくらい遠くに置く。
+    // 中心を経路から大きく離し、軌道半径も絞って最接近でも数百ユニット先に保つ。
     const zones = [
-      [-260, 90, -620, 175], [310, -70, -860, 195], [-350, -50, -1120, 185],
-      [270, 150, -1380, 205], [-450, 230, -1650, 235], [480, -190, -1750, 225],
-      [0, 330, -1250, 265], [-190, -270, -760, 165], [540, 270, -1050, 215],
-      [-580, -170, -1450, 245], [-320, 160, -4320, 270],
+      [-640, 240, -720, 270], [740, -220, -960, 300], [-840, -190, -1220, 290],
+      [670, 390, -1480, 310], [-1040, 550, -1740, 350], [1100, -470, -1840, 340],
+      [0, 780, -1350, 390], [-500, -640, -860, 260], [1240, 630, -1150, 330],
+      [-1320, -430, -1540, 370], [-780, 430, -4420, 390],
     ];
     const formOffsets = [];
     for (let i = 0; i < 12; i++) {
@@ -571,19 +574,19 @@ export class SpaceSlice {
         // 敵編隊を味方編隊が追尾（位相遅れ）/ 2ペア目は逆
         const lead = pair === 0 ? 'enemy' : 'ally';
         const chase = pair === 0 ? 'ally' : 'enemy';
-        this.squads[lead].push({ center, u, v, radius: rad * (0.85 + r() * 0.3), speed, phase, count: lead === 'enemy' ? 10 : 9 });
-        this.squads[chase].push({ center, u, v, radius: rad * (0.92 + r() * 0.3), speed, phase: phase - dir * 0.42, count: chase === 'enemy' ? 10 : 9 });
+        this.squads[lead].push({ center, u, v, radius: rad * (0.6 + r() * 0.24), speed, phase, count: lead === 'enemy' ? 10 : 9 });
+        this.squads[chase].push({ center, u, v, radius: rad * (0.66 + r() * 0.24), speed, phase: phase - dir * 0.42, count: chase === 'enemy' ? 10 : 9 });
       }
     }
     // 横切る編隊の流れ（直線ストリーム）
     this.streams = { enemy: [], ally: [] };
     const streamDefs = [
-      ['enemy', V3(-900, 200, -950), V3(1, -0.06, -0.12)], ['ally', V3(900, -160, -720), V3(-1, 0.08, -0.1)],
-      ['enemy', V3(850, 320, -1500), V3(-1, -0.1, 0.06)], ['ally', V3(-880, -300, -1300), V3(1, 0.12, -0.05)],
-      ['enemy', V3(-700, -380, -560), V3(1, 0.16, -0.22)], ['ally', V3(760, 420, -1780), V3(-1, -0.14, 0.1)],
+      ['enemy', V3(-1650, 580, -1080), V3(1, -0.05, -0.1)], ['ally', V3(1650, -540, -850), V3(-1, 0.06, -0.08)],
+      ['enemy', V3(1600, 740, -1630), V3(-1, -0.08, 0.04)], ['ally', V3(-1630, -700, -1430), V3(1, 0.09, -0.04)],
+      ['enemy', V3(-1450, -780, -680), V3(1, 0.1, -0.16)], ['ally', V3(1550, 840, -1930), V3(-1, -0.1, 0.06)],
     ];
     for (const [side, start, dir] of streamDefs) {
-      this.streams[side].push({ start, dir: dir.normalize(), length: 1750, speed: 62 + r() * 26, count: 16, phase: r() * 1750 });
+      this.streams[side].push({ start, dir: dir.normalize(), length: 3300, speed: 105 + r() * 42, count: 16, phase: r() * 3300 });
     }
     this.launchCount = 72; // 離発着口から発進してくる敵機
     this.catapultLaunchCount = 48; // 中型母艦の側面カタパルトから発進する敵機（4隻×12）
@@ -631,7 +634,7 @@ export class SpaceSlice {
         tris: Math.round(trisTotal / count), // 1機あたり平均面数
         pos: Array.from({ length: count }, () => new THREE.Vector3(0, 0, 99999)),
         deadUntil: new Float32Array(count),
-        scale: side === 'enemy' ? 4.2 : 4.3,
+        scale: side === 'enemy' ? 2.85 : 2.95, // 遠景用に小さく（倒せない背景と分かる大きさ）
       };
     }
     this.stats = {
@@ -677,7 +680,7 @@ export class SpaceSlice {
     const formOffsets = [];
     for (let i = 0; i < 16; i++) {
       const row = Math.floor((i + 1) / 2), sgn = i === 0 ? 0 : (i % 2 ? 1 : -1);
-      formOffsets.push([sgn * row * 17, (i % 3 - 1) * 5, -row * 19]);
+      formOffsets.push([sgn * row * 24, (i % 3 - 1) * 8, -row * 27]);
     }
     for (const side of ['enemy', 'ally']) {
       const S = this.swarm[side];
@@ -741,12 +744,12 @@ export class SpaceSlice {
           const oy = def.pos.y + (-25 * 0.85 - 8.5) * def.scale;
           const oz = def.pos.z + (-lx * sinY + lz * cosY);
           tmp.set(
-            ox + s * ease * 150 + Math.sin(p01 * 4 + i) * 5 * p01,
-            oy + ease * ease * (i % 2 ? 95 : -80),
-            oz - ease * ease * 330);
+            ox + s * ease * 300 + Math.sin(p01 * 4 + i) * 5 * p01,
+            oy + ease * ease * (i % 2 ? 190 : -165),
+            oz - ease * ease * 560);
           head.set(s * (1 - ease * 0.75), (i % 2 ? 0.42 : -0.36) * ease, -ease * 1.15).normalize();
           const scaleMul = Math.min(1, p01 / 0.05) * (p01 > 0.93 ? Math.max(0, (1 - p01) / 0.07) : 1);
-          place(tmp, head, s * ease * 0.8, scaleMul * 0.92);
+          place(tmp, head, s * ease * 0.8, scaleMul * 0.55);
         }
       }
       // 離発着口からの発進流（敵のみ・自機はこの流れに逆流して侵入する）
@@ -758,12 +761,12 @@ export class SpaceSlice {
           const ease = p01 * p01 * (0.55 + 0.45 * p01);
           const out = lane === 0 ? (i % 2 ? 1 : -1) : Math.sign(lane);
           tmp.set(
-            lane + out * ease * ease * 340 + Math.sin(p01 * 5 + i) * 6 * p01,
-            Math.sin(i * 2.39) * 9 + ease * ease * (i % 2 ? 190 : -170),
+            lane + out * ease * ease * 620 + Math.sin(p01 * 5 + i) * 6 * p01,
+            Math.sin(i * 2.39) * 9 + ease * ease * (i % 2 ? 340 : -310),
             -2025 + ease * 760);
           head.set(out * ease * 1.5, (i % 2 ? 0.75 : -0.68) * ease, 1).normalize();
           const scaleMul = Math.min(1, p01 / 0.04) * (p01 > 0.94 ? Math.max(0, (1 - p01) / 0.06) : 1);
-          place(tmp, head, out * ease * 0.9, scaleMul);
+          place(tmp, head, out * ease * 0.9, scaleMul * 0.6);
         }
       }
       for (const mesh of S.meshes) mesh.instanceMatrix.needsUpdate = true;
@@ -782,7 +785,7 @@ export class SpaceSlice {
         if (t < A.deadUntil[ai] || t < B.deadUntil[bi]) continue;
         const pa = A.pos[ai], pb = B.pos[bi];
         const d = pa.distanceTo(pb);
-        if (d < 40 || d > 780) continue;
+        if (d < 40 || d > 1500) continue;
         const slot = this.bgBeamHead; this.bgBeamHead = (this.bgBeamHead + 1) % this.bgBeamMax;
         const miss = this.rand() < 0.45;
         this.bgBeamPos.set([pa.x, pa.y, pa.z,
@@ -803,7 +806,7 @@ export class SpaceSlice {
       const S = this.swarm[side];
       const i = Math.floor(this.rand() * S.count);
       if (t < S.deadUntil[i]) continue;
-      this.explosion(S.pos[i], 1.5 + this.rand() * 1.1, 0xffa03d);
+      this.explosion(S.pos[i], 2.4 + this.rand() * 1.6, 0xffa03d);
       if (this.rand() < 0.65) S.deadUntil[i] = t + 2.5 + this.rand() * 3.5;
     }
     // ビーム減衰
@@ -1268,11 +1271,11 @@ export class SpaceSlice {
   }
 
   _buildPlayerAndWingmen() {
+    // コックピット視点のため自機モデルは表示しない（僚機のみ表示）。
+    // 参照だけ保持し、visibleは常時falseに固定する。
     const shipModel = mergeStatic(createPlayerShip());
     this.playerShip = shipModel;
-    this.playerShip.position.set(0, -3.35, -9.5);
-    this.playerShip.scale.setScalar(0.9);
-    this.playerShip.rotation.y = Math.PI; // モデル前方向+Z → カメラ前方-Zへ
+    this.playerShip.visible = false;
     this.rig.add(this.playerShip);
     // エンジン炎（加算コーン）
     this.engineFlames = [];
@@ -1284,6 +1287,7 @@ export class SpaceSlice {
         }));
       flame.position.set(x * 0.9, -3.3, -6.6);
       flame.rotation.x = Math.PI / 2;
+      flame.visible = false; // 自機のエンジン炎も表示しない
       this.rig.add(flame);
       this.engineFlames.push(flame);
     }
@@ -2061,16 +2065,12 @@ export class SpaceSlice {
     this.camera.rotation.set(
       this.input.aimPitch + shY, -this.input.aimYaw + shX, 0, 'YXZ');
     // FOV（加速感）
-    const speedFeel = (cut === 0 && local > 0.55) || cut === 5 || cut === 10 ? 76 : 68;
+    const speedFeel = (cut === 0 && local > 0.55) || cut === 5 || cut === 10 ? 72 : 64;
     this.camera.fov = lerp(this.camera.fov, speedFeel, Math.min(1, dt * 2));
     this.camera.updateProjectionMatrix();
-    this.playerShip.visible = true;
-    this.playerShip.rotation.z = -this.steerPos.x * 0.03 + this.bank * 0.35;
-    this.playerShip.rotation.x = this.steerPos.y * 0.02;
-    for (const f of this.engineFlames) {
-      f.visible = true;
-      f.scale.set(1, 0.8 + this.rand() * 0.55 + (cut === 10 ? 0.7 : 0), 1);
-    }
+    // 自機は非表示のまま（コックピット視点）
+    this.playerShip.visible = false;
+    for (const f of this.engineFlames) f.visible = false;
     this.interiorLight.position.copy(this.playerPos).addScaledVector(tangent, 60);
     this.interiorLight.intensity = cut === 0 ? 220 : cut >= 6 && cut <= 10 ? 260 : 0;
     this.coreLight.intensity = cut === 9 ? 520 + Math.sin(t * 5) * 110 : 0;

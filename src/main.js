@@ -17,7 +17,10 @@ let bgmOn = true;
 let voiceOn = true;
 
 let bannerTimer = null;
+// 画面中央の情報表示は出さない。カット名等のバナーは無視し、
+// ジャイロ警告のような操作上の通知だけ左端に小さく出す。
 function showBanner(title, subtitle) {
+  if (title !== 'GYRO OFF') return;
   $('event-banner-title').textContent = title;
   $('event-banner-sub').textContent = subtitle || '';
   $('event-banner').classList.remove('hidden');
@@ -37,13 +40,8 @@ function showComms(cue) {
 
 // スコアポップアップ
 const popups = [];
-function addPopup(text, worldPos, color = '#ffd166') {
-  popups.push({
-    text, color, born: performance.now(),
-    x: innerWidth / 2 + (Math.random() - 0.5) * 260,
-    y: innerHeight / 2 - 60 + (Math.random() - 0.5) * 120,
-  });
-}
+// スコアポップアップは中央に出さない（スコアは右上のHUDで確認できる）
+function addPopup() {}
 
 const game = new SpaceSlice($('gl-canvas'), {
   onBanner: showBanner,
@@ -134,13 +132,13 @@ function drawHud() {
   const fovX = 2 * Math.atan(Math.tan(fovY / 2) * game.camera.aspect);
   const cx = w / 2 + Math.tan(lastHud.aimYaw) / Math.tan(fovX / 2) * (w / 2);
   const cy = h / 2 - Math.tan(lastHud.aimPitch) / Math.tan(fovY / 2) * (h / 2);
-  drawReticle(cx, cy, 26 * dpr, '#22e5ff', 'P1 ★');
+  drawReticle(cx, cy, 26 * dpr, '#22e5ff', '');
   const t = performance.now() / 1000;
   aiReticles.forEach((r, i) => {
     const tx = cx + Math.sin(t * 0.9 + r.phase) * w * 0.16;
     const ty = cy + Math.cos(t * 0.7 + r.phase * 1.3) * h * 0.13;
     r.x += (tx - r.x) * 0.06; r.y += (ty - r.y) * 0.06;
-    if (r.x) drawReticle(r.x, r.y, 15 * dpr, r.color, `P${i + 2}`, true);
+    if (r.x) drawReticle(r.x, r.y, 12 * dpr, r.color, '', true);
   });
   const now = performance.now();
   for (let i = popups.length - 1; i >= 0; i--) {
