@@ -30,10 +30,18 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg-deep);
   color: var(--text-main);
   font-family: var(--font-body);
   touch-action: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  position: fixed;
+  inset: 0;
 }
 
 .hidden {
@@ -217,7 +225,7 @@ body,
   padding: 9px 12px;
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 0.95rem;
+  font-size: 16px; /* 16px未満だとiOSがフォーカス時に自動拡大する */
   outline: none;
   user-select: text;
   -webkit-user-select: text;
@@ -474,6 +482,7 @@ body,
 
 /* ==================== IN-GAME LANDSCAPE HUD ==================== */
 #game-hud {
+  touch-action: none;
   position: fixed;
   inset: 0;
   z-index: 12;
@@ -751,6 +760,7 @@ body,
 
 /* ==================== LANDSCAPE DUAL BOTTOM CONTROLS ==================== */
 .touch-controls-layer {
+  touch-action: none;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -759,6 +769,7 @@ body,
 }
 
 .touch-cluster {
+  touch-action: none;
   display: flex;
   flex-direction: column;
   align-items: center;

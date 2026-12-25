@@ -34,6 +34,10 @@ export const TOTAL_TIME = CUTS.reduce((a, c) => a + c.dur, 0); // 180s
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// カット境界で値が跳ねないよう、前後数秒かけて滑らかに入って滑らかに抜ける包絡
+const cutEnvelope = (localSec, dur, fade = 2.4) =>
+  smoothstep(0, fade, localSec) * (1 - smoothstep(dur - fade, dur, localSec));
 
 // ウェイポイント列（カット境界のインデックス付き）
 const WAYPOINTS = [
@@ -160,6 +164,20 @@ export class SpaceSlice {
     this.cutStartTime = [];
     let acc = 0;
     for (const c of CUTS) { this.cutStartTime.push(acc); acc += c.dur; }
+    this.cutStartTime.push(acc);
+    // 時刻→レール位置は単調3次Hermite補間にする。
+    // カットごとの平均速度は最大約3倍違うため、線形補間だと境界で
+    // 速度が瞬時に跳ねて「急に場面が変わる」感覚になる。境界の時刻と
+    // 位置はそのままに、速度だけを連続（C1）にして滑らかに繋ぐ。
+    const seg = CUTS.map((c, i) => (this.cutU[i + 1] - this.cutU[i]) / c.dur);
+    this.cutSlope = seg.map((d, i) => {
+      if (i === 0) return d;
+      const prev = seg[i - 1], hPrev = CUTS[i - 1].dur, h = CUTS[i].dur;
+      // Fritsch–Carlson の重み付き調和平均（単調性を保つ）
+      const w1 = 2 * h + hPrev, w2 = h + 2 * hPrev;
+      return (w1 + w2) / (w1 / prev + w2 / d);
+    });
+    this.cutSlope.push(seg[seg.length - 1]);
   }
 
   _uAtTime(t) {
@@ -167,10 +185,14 @@ export class SpaceSlice {
     for (let i = 0; i < CUTS.length; i++) {
       if (t < this.cutStartTime[i] + CUTS[i].dur) { ci = i; break; }
     }
-    const local = clamp((t - this.cutStartTime[ci]) / CUTS[ci].dur, 0, 1);
-    // 区間内は緩急（突入・脱出は加速気味に）
-    const eased = local;
-    return { u: lerp(this.cutU[ci], this.cutU[ci + 1], eased), cut: ci, local };
+    const h = CUTS[ci].dur;
+    const local = clamp((t - this.cutStartTime[ci]) / h, 0, 1);
+    const u0 = this.cutU[ci], u1 = this.cutU[ci + 1];
+    const m0 = this.cutSlope[ci] * h, m1 = this.cutSlope[ci + 1] * h;
+    const t2 = local * local, t3 = t2 * local;
+    const u = (2 * t3 - 3 * t2 + 1) * u0 + (t3 - 2 * t2 + local) * m0
+      + (-2 * t3 + 3 * t2) * u1 + (t3 - t2) * m1;
+    return { u: clamp(u, 0, 1), cut: ci, local };
   }
 
   _buildEnvironment() {
@@ -311,7 +333,7 @@ export class SpaceSlice {
     // --- 味方母艦群（カット1〜3: 発進直後に何隻も見える青い味方艦） ---
     // 自機はこの艦隊の母艦から発進し、味方艦に見送られながら進む。
     const mkAlly = (x, y, z, rotY, scale) => {
-      const ship = this._prepareShip(createAllyBattleship(), () => false);
+      const ship = this._coloredMerge(createAllyBattleship());
       ship.position.set(x, y, z); ship.rotation.y = rotY; ship.scale.setScalar(scale);
       return ship;
     };
@@ -321,11 +343,11 @@ export class SpaceSlice {
     const allyMother4 = mkAlly(560, 175, -1240, -0.62, 1.2);
     const allyReturn = mkAlly(430, -60, -4200, -0.35, 1.3); // 帰還用
     // --- 背景の敵艦（遠景で交戦） ---
-    const enemyBg1 = this._prepareShip(createEnemyCruiser(), () => false);
+    const enemyBg1 = this._coloredMerge(createEnemyCruiser());
     enemyBg1.position.set(520, 110, -1080); enemyBg1.rotation.z = 0.12; enemyBg1.scale.setScalar(1.15);
-    const enemyBg2 = this._prepareShip(createEnemyDreadnought(), () => false);
+    const enemyBg2 = this._coloredMerge(createEnemyDreadnought());
     enemyBg2.position.set(920, 330, -1980); enemyBg2.scale.setScalar(1.1); enemyBg2.rotation.y = -0.4;
-    const enemyBg3 = this._prepareShip(createEnemyCruiser(), () => false);
+    const enemyBg3 = this._coloredMerge(createEnemyCruiser());
     enemyBg3.position.set(-720, 250, -1620); enemyBg3.rotation.z = -0.2;
     // role: allyStart=開始直後の味方母艦群 / allyReturn=帰還 / enemyBg=遠景敵艦
     for (const [obj, side, role] of [
@@ -353,7 +375,7 @@ export class SpaceSlice {
       const partObjs = new Set(model.userData.destructibles.map(d => d.obj));
       const ship = this._prepareShip(model, o => partObjs.has(o));
       // 除外クローンは1メッシュ化した部位ノードで置き換えるので隠す
-      for (const { clone } of ship.userData.excluded) clone.visible = false;
+      for (const { clone } of ship.userData.excluded) clone.removeFromParent();
       ship.position.copy(def.pos);
       ship.rotation.y = def.rotY;
       ship.scale.setScalar(def.scale);
@@ -414,7 +436,15 @@ export class SpaceSlice {
     this.dreadTurretObjs = [];
     for (const { orig, clone } of this.dreadnought.userData.excluded) {
       if (shieldGroups.has(orig)) this.shieldGenObjs.push(clone);
-      else this.dreadTurretObjs.push(clone);
+      else {
+        const mergedTurret = this._coloredMerge(clone);
+        const tc = new THREE.Vector3().setFromMatrixPosition(clone.matrix);
+        mergedTurret.children[0].geometry.translate(-tc.x, -tc.y, -tc.z);
+        mergedTurret.position.copy(tc);
+        clone.removeFromParent();
+        this.dreadnought.add(mergedTurret);
+        this.dreadTurretObjs.push(mergedTurret);
+      }
     }
     // シールド球（発生器が生きている間表示）
     this.shieldBubble = new THREE.Mesh(
@@ -436,12 +466,11 @@ export class SpaceSlice {
     this.scene.add(this.bayBarrier);
 
     // --- フィナーレ用ドレッドノート（爆発するコピー） ---
-    this.finaleDread = this._prepareShip(createEnemyDreadnought(), () => false);
+    this.finaleDread = this._coloredMerge(createEnemyDreadnought());
     this.finaleDread.position.set(-540, 130, -4520);
     this.finaleDread.scale.setScalar(DREAD_SCALE);
     this.finaleDread.rotation.set(0.15, 0.5, 0.1);
-    this.finaleDread.visible = false;
-    this.scene.add(this.finaleDread);
+    this.scene.add(this.finaleDread); // 常時表示（遠景の敵母船として見えている）
 
     // 雑魚テンプレート（頂点カラー1メッシュ化・クローンして使う）
     // 5種類×色3バリエーション＝15種。編隊・駐機・工場・背景で混成登場させる。
@@ -595,7 +624,6 @@ export class SpaceSlice {
       this.streams[side].reduce((a, q) => a + q.count, 0) +
       (side === 'enemy' ? this.launchCount + this.catapultLaunchCount : 0);
     this.swarm = {};
-    this._hideLaunch = false;
     for (const side of ['enemy', 'ally']) {
       const count = countSide(side);
       const group = new THREE.Group();
@@ -687,8 +715,7 @@ export class SpaceSlice {
       let idx = 0;
       const place = (p, heading, bank, scaleMul = 1) => {
         S.pos[idx].copy(p);
-        const dead = t < S.deadUntil[idx] ||
-          (side === 'enemy' && this._hideLaunch && idx >= S.count - this.launchCount);
+        const dead = t < S.deadUntil[idx];
         up.set(0, 1, 0);
         if (Math.abs(heading.y) > 0.92) up.set(1, 0, 0);
         m4.lookAt(tmp.copy(p).add(heading), p, up);
@@ -929,23 +956,80 @@ export class SpaceSlice {
     return mergeStatic(g);
   }
 
-  // 室内ゾーン表示（カット範囲外の室内ジオメトリは描かない）
-  _zone(obj, min, max) {
-    obj.userData.zone = [min, max];
-    this._zoneObjs.push(obj);
-    return obj;
+  // 表示ゾーンの切り替えは廃止。全区間を連続した空間として常時表示し、
+  // レール移動だけで繋ぐ（パッと消える/現れる切り替えはしない）。
+  _zone(obj) { return obj; }
+
+  // 母船の縦長船体（室内区間の外殻）。開口部は塞がず、リブと発光ラインで
+  // リング状の母船本体から連続した船体に見せる。
+  _buildHullSpine() {
+    const g = new THREE.Group();
+    const armor = mat(0x6d747e, { metalness: 0.5, roughness: 0.48, doubleSide: true });
+    const armorDark = mat(0x454b54, { metalness: 0.5, roughness: 0.52, doubleSide: true });
+    const rib = mat(0x8d939c, { metalness: 0.52, roughness: 0.42 });
+    const casing = (w, h, z0, z1) => {
+      const len = Math.abs(z1 - z0), zc = (z0 + z1) / 2;
+      box(g, w, 3, len, armor, 0, h / 2, zc);
+      box(g, w, 3, len, armorDark, 0, -h / 2, zc);
+      box(g, 3, h, len, armor, -w / 2, 0, zc);
+      box(g, 3, h, len, armor, w / 2, 0, zc);
+      // 外装リブ + 側面の発光ライン・窓列
+      const steps = Math.floor(len / 92);
+      for (let i = 0; i <= steps; i++) {
+        const z = z0 + (z1 - z0) * i / steps;
+        for (const sx of [-1, 1]) box(g, 4.5, h + 7, 5, i % 2 ? armorDark : rib, sx * (w / 2 + 1), 0, z);
+        box(g, w + 7, 4.5, 5, i % 2 ? rib : armorDark, 0, h / 2 + 1, z);
+        box(g, w + 7, 4.5, 5, i % 2 ? armorDark : rib, 0, -h / 2 - 1, z);
+      }
+      for (const sx of [-1, 1]) {
+        box(g, 1.1, 1.1, len, glow(0xff7a1a, 1.25), sx * (w / 2 + 1.8), h * 0.22, zc);
+        box(g, 1.1, 1.1, len, glow(0xffc23d, 1.0), sx * (w / 2 + 1.8), -h * 0.26, zc);
+        const wins = Math.floor(len / 64);
+        for (let i = 0; i < wins; i++) {
+          box(g, 1.2, 2.6, 7, glow(0xfff2cc, 1.15), sx * (w / 2 + 1.8), h * 0.36, z0 - 40 - i * 64);
+        }
+      }
+      // 上面の背骨フィン
+      box(g, 7, 13, len * 0.92, armorDark, 0, h / 2 + 8, zc);
+      box(g, 1.4, 1.4, len * 0.92, glow(0xff2a1a, 1.5), 0, h / 2 + 15, zc);
+    };
+    casing(130, 82, -1952, -2548);   // 格納庫区間
+    casing(150, 96, -2612, -3092);   // 工場区間
+    const collar = (r0, r1, z0, z1) => {
+      const len = Math.abs(z1 - z0);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, 18, 1, true), armor);
+      m.rotation.x = Math.PI / 2; m.position.z = (z0 + z1) / 2;
+      g.add(m);
+      for (const z of [z0, z1]) part(g, new THREE.TorusGeometry((z === z0 ? r0 : r1) + 1.5, 2.6, 5, 24), rib, 0, 0, z);
+    };
+    collar(46, 58, -2528, -2640);    // ハッチ区間の首
+    collar(66, 96, -3060, -3160);    // リアクター球への接続
+    // リアクター球の外装リング
+    part(g, new THREE.TorusGeometry(114, 5, 6, 36), rib, CORE_POS.x, CORE_POS.y, CORE_POS.z);
+    part(g, new THREE.TorusGeometry(114, 3, 5, 36), armorDark, CORE_POS.x, CORE_POS.y, CORE_POS.z)
+      .rotation.x = Math.PI / 2;
+    collar(58, 34, -3260, -3360);    // 脱出トンネルへの接続
+    collar(34, 30, -3340, -3820);    // 脱出トンネル外殻
+    // 脱出口ノズル（開いたまま）
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(44, 30, 70, 18, 1, true), armorDark);
+    nozzle.rotation.x = Math.PI / 2; nozzle.position.z = -3855;
+    g.add(nozzle);
+    part(g, new THREE.TorusGeometry(44, 3.4, 5, 24), glow(0xff7a1a, 1.4), 0, 0, -3890);
+    return mergeStatic(g);
   }
 
   _buildInterior() {
     this.interiorGroup = new THREE.Group();
     this.scene.add(this.interiorGroup);
-    this._zoneObjs = [];
     // 格納庫デッキ（カット7）→ 内部ハッチ前室（カット8）→ 船内工場（カット9）
-    this.interiorGroup.add(this._zone(this._hallSet(-1980, -2520, 112, 64, { guide: 0xffc23d }), 5, 7));
-    this.interiorGroup.add(this._zone(this._tunnelSet(-2520, -2640, 34), 7, 8));
-    this.interiorGroup.add(this._zone(this._hallSet(-2640, -3060, 132, 78, { wall: 0x333943, guide: 0x35b6ff }), 8, 9));
+    this.interiorGroup.add(this._zone(this._hallSet(-1980, -2520, 112, 64, { guide: 0xffc23d })));
+    this.interiorGroup.add(this._zone(this._tunnelSet(-2520, -2640, 34)));
+    this.interiorGroup.add(this._zone(this._hallSet(-2640, -3060, 132, 78, { wall: 0x333943, guide: 0x35b6ff })));
     // 脱出トンネル（カット11・警報灯）
-    this.interiorGroup.add(this._zone(this._tunnelSet(-3310, -3800, 23, { alarm: true }), 10, 10));
+    this.interiorGroup.add(this._zone(this._tunnelSet(-3310, -3800, 23, { alarm: true })));
+    // 室内の外殻（ハルスパイン）: 常時表示でも室内が浮いた箱に見えないよう、
+    // 格納庫〜工場〜リアクター〜脱出トンネルを母船の縦長船体として包む。
+    this.interiorGroup.add(this._buildHullSpine());
 
     // ---- 格納庫デッキ: 発進レール・駐機中の敵機・燃料タンク・クレーン ----
     const hangarStatic = new THREE.Group();
@@ -964,7 +1048,7 @@ export class SpaceSlice {
       box(hangarStatic, 7, 5, 6, mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), (j % 2 ? -18 : 18), 23.5, z);
       box(hangarStatic, 2.2, 2.2, 2.2, glow(0xffc23d, 1.6), (j % 2 ? -18 : 18), 20.4, z);
     }
-    this.interiorGroup.add(this._zone(mergeStatic(hangarStatic), 5, 7));
+    this.interiorGroup.add(this._zone(mergeStatic(hangarStatic)));
     // 駐機中の敵機（両脇のデッキ・機首は離発着口向き。撃てる。種類・色は混成）
     this.parkedFighters = [];
     for (const sx of [-1, 1]) {
@@ -973,7 +1057,7 @@ export class SpaceSlice {
         ship.scale.setScalar(3.9);
         ship.position.set(sx * 40, -23, -2075 - j * 82);
         ship.rotation.y = sx * 0.16;
-        this.interiorGroup.add(this._zone(ship, 5, 7));
+        this.interiorGroup.add(this._zone(ship));
         this.parkedFighters.push(ship);
       }
     }
@@ -981,15 +1065,16 @@ export class SpaceSlice {
     this.fuelTanks = [];
     for (const [x, z] of [[-48, -2140], [48, -2300], [-48, -2440]]) {
       const tank = new THREE.Group();
-      tank.position.set(x, -21, z);
       const body = part(tank, new THREE.CylinderGeometry(6.5, 6.5, 17, 12),
         mat(0x8d939c, { metalness: 0.5, roughness: 0.4 }));
       body.rotation.x = Math.PI / 2;
       part(tank, new THREE.TorusGeometry(6.6, 0.9, 5, 16), glow(0xff2a1a, 1.5), 0, 0, 4);
       part(tank, new THREE.TorusGeometry(6.6, 0.9, 5, 16), mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), 0, 0, -4);
       box(tank, 9, 2.4, 12, mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), 0, -7.6, 0);
-      this.interiorGroup.add(this._zone(tank, 5, 7));
-      this.fuelTanks.push(tank);
+      const mergedTank = this._coloredMerge(tank);
+      mergedTank.position.set(x, -21, z);
+      this.interiorGroup.add(this._zone(mergedTank));
+      this.fuelTanks.push(mergedTank);
     }
 
     // ---- 内部ハッチ（カット8）: 撃って破壊する大型扉 ----
@@ -1013,7 +1098,6 @@ export class SpaceSlice {
     // 扉プレート4枚（破壊時に吹き飛ぶ）
     for (const [px, py] of [[-16.5, 15], [16.5, 15], [-16.5, -15], [16.5, -15]]) {
       const plate = new THREE.Group();
-      plate.position.set(px, py, 0);
       box(plate, 32, 29, 3.6, mat(0x747b85, { metalness: 0.5, roughness: 0.42 }), 0, 0, 0);
       box(plate, 26, 3.2, 1.4, mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), 0, 8, 2.2);
       box(plate, 26, 3.2, 1.4, mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), 0, -8, 2.2);
@@ -1023,11 +1107,13 @@ export class SpaceSlice {
         .rotation.x = Math.PI / 2;
       part(plate, new THREE.CircleGeometry(2.6, 10), glow(0xff2a1a, 1.9),
         px > 0 ? -9 : 9, py > 0 ? -8 : 8, 3.6);
-      doorGroup.add(plate);
-      this.innerDoor.plates.push({ plate, home: plate.position.clone() });
+      const mergedPlate = this._coloredMerge(plate);
+      mergedPlate.position.set(px, py, 0);
+      doorGroup.add(mergedPlate);
+      this.innerDoor.plates.push({ plate: mergedPlate, home: mergedPlate.position.clone() });
     }
     this.innerDoor.group = doorGroup;
-    this.interiorGroup.add(this._zone(doorGroup, 6, 8));
+    this.interiorGroup.add(this._zone(doorGroup));
 
     // ---- 船内工場（カット9）: 生産ライン ----
     const factoryStatic = new THREE.Group();
@@ -1054,7 +1140,7 @@ export class SpaceSlice {
         (j % 2 ? -30 : 30), 29, z);
       box(factoryStatic, 2.4, 2.4, 2.4, glow(0x35e0ff, 1.6), (j % 2 ? -30 : 30), 25.8, z);
     }
-    this.interiorGroup.add(this._zone(mergeStatic(factoryStatic), 8, 9));
+    this.interiorGroup.add(this._zone(mergeStatic(factoryStatic)));
     // コンベアで運ばれる作りかけの雑魚（足場フレーム付き・動く・撃てる。種類・色は混成）
     this.factoryMovers = [];
     for (const sx of [-1, 1]) {
@@ -1073,7 +1159,7 @@ export class SpaceSlice {
         box(unit, 10, 1.6, 10, mat(0x3a3f47, { metalness: 0.5, roughness: 0.45 }), 0, -5.2, 0);
         const mergedUnit = mergeStatic(unit);
         mergedUnit.position.set(sx * 44, -18.5, -2680 - j * 63);
-        this.interiorGroup.add(this._zone(mergedUnit, 8, 9));
+        this.interiorGroup.add(this._zone(mergedUnit));
         this.factoryMovers.push({ unit: mergedUnit, side: sx, offset: j * 63 + (sx > 0 ? 31 : 0) });
       }
     }
@@ -1103,7 +1189,7 @@ export class SpaceSlice {
         part(tip, new THREE.OctahedronGeometry(0.85, 0), glow(0x9be8ff, 2.2), 0, 4.1, 0);
         shoulder.rotation.z = sx * 0.55;
         elbow.rotation.z = -sx * 1.15;
-        this.interiorGroup.add(this._zone(base, 8, 9));
+        this.interiorGroup.add(this._zone(base));
         this.robotArms.push({ base, shoulder, elbow, tip, side: sx, phase: j * 1.7 + (sx > 0 ? 0.8 : 0) });
       }
     }
@@ -1119,7 +1205,7 @@ export class SpaceSlice {
       box(unit, 11, 2.2, 7, mat(0x565d66, { metalness: 0.5, roughness: 0.45 }), 0, 19, 0);
       const mergedHull = mergeStatic(unit);
       mergedHull.position.set(j % 2 ? 20 : -20, 12, -2740 - j * 110);
-      this.interiorGroup.add(this._zone(mergedHull, 8, 9));
+      this.interiorGroup.add(this._zone(mergedHull));
       this.hangingHulls.push({ unit: mergedHull, offset: j * 110 });
     }
     // 工場の動力ノード（壁際・撃てる）
@@ -1131,7 +1217,7 @@ export class SpaceSlice {
       part(node, new THREE.TorusGeometry(5.4, 0.9, 5, 16), glow(0x35e0ff, 1.7), 0, 3, 0)
         .rotation.x = Math.PI / 2;
       part(node, new THREE.OctahedronGeometry(2.4, 0), glow(0x35e0ff, 2.0), 0, 8.6, 0);
-      this.interiorGroup.add(this._zone(node, 8, 9));
+      this.interiorGroup.add(this._zone(node));
       this.factoryNodes.push(node);
     }
 
@@ -1157,7 +1243,7 @@ export class SpaceSlice {
         mat(0x23272f, { metalness: 0.5, roughness: 0.5 }), CORE_POS.x, CORE_POS.y, CORE_POS.z);
       ring.rotation.set(i * 0.7, i * 1.1, 0);
     }
-    this.interiorGroup.add(this._zone(mergeStatic(room), 8, 10));
+    this.interiorGroup.add(this._zone(mergeStatic(room)));
 
     // 弱点コア + 回転リング（遮蔽）
     this.coreGroup = new THREE.Group();
@@ -1183,14 +1269,13 @@ export class SpaceSlice {
     // コア上下の支柱
     cyl(this.coreGroup, 3.4, 5.5, 78, 8, mat(0x3a3f47, { metalness: 0.55, roughness: 0.4 }), 0, 62, 0);
     cyl(this.coreGroup, 5.5, 3.4, 78, 8, mat(0x3a3f47, { metalness: 0.55, roughness: 0.4 }), 0, -62, 0);
-    this.interiorGroup.add(this._zone(this.coreGroup, 9, 10));
+    this.interiorGroup.add(this._zone(this.coreGroup));
 
     // 冷却装置×4（破壊でコア露出時間が伸びる）
     this.coolingUnits = [];
     for (let i = 0; i < 4; i++) {
       const a = i / 4 * Math.PI * 2 + 0.4;
       const unit = new THREE.Group();
-      unit.position.set(Math.cos(a) * 78, Math.sin(a) * 62, CORE_POS.z + (i % 2 ? 34 : -34));
       const body = part(unit, new THREE.CylinderGeometry(8, 10, 26, 10),
         mat(0x8d939c, { metalness: 0.5, roughness: 0.4 }));
       body.rotation.x = Math.PI / 2;
@@ -1200,9 +1285,11 @@ export class SpaceSlice {
         box(unit, 1.6, 15, 18, mat(0x565d66, { metalness: 0.5, roughness: 0.45 }),
           Math.cos(j / 5 * 6.28) * 11, Math.sin(j / 5 * 6.28) * 11, 0, 0, 0, j / 5 * 6.28);
       }
-      unit.lookAt(CORE_POS.x, CORE_POS.y, unit.position.z + 100);
-      this.interiorGroup.add(this._zone(unit, 9, 10));
-      this.coolingUnits.push(unit);
+      const mergedUnit = this._coloredMerge(unit);
+      mergedUnit.position.set(Math.cos(a) * 78, Math.sin(a) * 62, CORE_POS.z + (i % 2 ? 34 : -34));
+      mergedUnit.lookAt(CORE_POS.x, CORE_POS.y, mergedUnit.position.z + 100);
+      this.interiorGroup.add(this._zone(mergedUnit));
+      this.coolingUnits.push(mergedUnit);
     }
   }
 
@@ -1295,7 +1382,7 @@ export class SpaceSlice {
     this.wingmen = [];
     const offsets = [[-16, 3, -26], [16, 3, -26], [-30, 8, -48], [30, 8, -48], [0, 13, -62]];
     for (const [x, y, z] of offsets) {
-      const w = mergeStatic(createPlayerShip());
+      const w = this._coloredMerge(createPlayerShip());
       w.scale.setScalar(1.6);
       w.userData.offset = V3(x, y, z);
       this.scene.add(w);
@@ -1452,7 +1539,9 @@ export class SpaceSlice {
       form.age += dt;
       // 自機前方 dist を 300→-70→300 と往復（2周アプローチ）
       const cyc = (form.age % 13) / 13;
-      const dist = cyc < 0.62 ? lerp(265, -55, cyc / 0.62) : lerp(-55, 265, (cyc - 0.62) / 0.38);
+      const startDist = form.age < 13 ? 560 : 265; // 初回は遠くから接近（出現ポップ防止）
+      let dist = cyc < 0.62 ? lerp(startDist, -55, cyc / 0.62) : lerp(-55, 265, (cyc - 0.62) / 0.38);
+      if (form.age > form.dur) dist += (form.age - form.dur) * 190; // 終了時は離脱して消える
       const weave = Math.sin(form.age * 0.55 + form.phase) * 34;
       const anchor = this.playerPos.clone()
         .addScaledVector(this.forward, dist)
@@ -1471,7 +1560,7 @@ export class SpaceSlice {
         m.ship.rotation.z = Math.sin(form.age * 1.7 + m.offset.x) * 0.3;
         m.ship.rotation.y = 0; // group +Z が進行方向、モデル正面も+Z
       }
-      if (form.age > form.dur) {
+      if (form.age > form.dur + 3.2) {
         for (const m of members) if (m.target.alive) { m.target.alive = false; }
         group.visible = false;
         return false;
@@ -1504,7 +1593,10 @@ export class SpaceSlice {
         if (d.age < 0) { ship.visible = false; return true; }
         ship.visible = true; ship.userData.destroyed = false;
         const cyc = (d.age % 11) / 11;
-        const dist = cyc < 0.6 ? lerp(230, -40, cyc / 0.6) : lerp(-40, 230, (cyc - 0.6) / 0.4);
+        const startDist = d.age < 11 ? 420 : 230;
+        let dist = cyc < 0.6 ? lerp(startDist, -40, cyc / 0.6) : lerp(-40, 230, (cyc - 0.6) / 0.4);
+        if (d.age > 40) dist += (d.age - 40) * 160; // 離脱
+        ship.scale.setScalar(3.4 * Math.min(1, d.age / 1.2));
         const anchor = this.playerPos.clone()
           .addScaledVector(this.forward, dist)
           .addScaledVector(this.right, d.lat + Math.sin(d.age * 1.6 + d.phase) * 12)
@@ -1513,7 +1605,7 @@ export class SpaceSlice {
         else ship.position.lerp(anchor, Math.min(1, dt * 3));
         ship.lookAt(this.playerPos);
         ship.rotateZ(Math.sin(d.age * 2.2 + d.phase) * 0.7);
-        return cuts.includes(this.cutIndex);
+        return d.age < 43;
       };
       drones.push(d);
       this.updaters.push(d.update);
@@ -1582,6 +1674,11 @@ export class SpaceSlice {
     this.shieldGensAlive = 2;
     this.coreHp = 900; this.coolingAlive = 4;
     this.finaleStarted = false;
+    this.finaleDread.visible = true;
+    this._smoothLook = null;
+    this._smoothLookDir = null;
+    this._frameRight = null;
+    this._shakeOff = { x: 0, y: 0 };
     this._wingSnap = true;
     this._setupStaticTargets();
     this._enterCut(this._uAtTime(this.time).cut, true);
@@ -1748,37 +1845,7 @@ export class SpaceSlice {
     this.hooks.onBgm?.(cut.bgm);
     const t0 = this.cutStartTime[ci];
     const at = (sec, fn) => this._schedule(t0 + sec, fn);
-    // 背景艦隊・スウォームの表示切替（艦内では隠す）
-    const inSpace = ci <= 5 || ci === 11;
-    this.fleetGroup.visible = inSpace;
-    this.swarm.enemy.group.visible = inSpace;
-    this.swarm.ally.group.visible = inSpace;
-    this.bgBeams.visible = inSpace;
-    // 発進流は母船が健在な間だけ（フィナーレでは出さない）
-    this._hideLaunch = ci === 11;
-    this.dreadnought.visible = ci >= 2 && ci <= 5;
-    this.shieldBubble.visible = ci >= 2 && ci <= 5 && this.shieldGensAlive > 0;
-    this.bayBarrier.visible = ci >= 2 && ci <= 5 && this.shieldGensAlive > 0;
-    this.mediumCarrierGroup.visible = ci >= 1 && ci <= 4;
-    this.allyPatrolGroup.visible = ci <= 5 || ci === 11;
-    // 背景艦はカットごとに出し分け（ドローコール削減）
-    // 味方母艦群は発進直後〜艦隊戦（ci 0〜2）で見せ、遠景敵艦は ci 1〜5
-    this.bgShips.forEach((s) => {
-      s.obj.visible =
-        ci === 11 ? s.role === 'allyReturn' :
-        s.role === 'allyStart' ? ci <= 2 :
-        s.role === 'enemyBg' ? ci >= 1 && ci <= 5 : false;
-    });
-    this.dock.visible = ci === 0;
-    this.catapultGroup.visible = ci <= 1;
-    this.interiorGroup.visible = ci >= 5 && ci <= 10;
-    for (const o of this._zoneObjs) {
-      const [zMin, zMax] = o.userData.zone;
-      o.visible = ci >= zMin && ci <= zMax && !o.userData.destroyed;
-    }
-    this.finaleDread.visible = ci === 11;
-    for (const w of this.wingmen) w.visible = ci <= 2 || ci === 11;
-
+    // 表示の切り替えはしない。全ジオメトリ常時表示で、場面はレール移動だけで繋がる。
     if (ci === 2) {
       at(0.5, () => this.spawnFormation(5, { dur: 22 }));
       at(8.5, () => this.spawnFormation(5, { dur: 14, lateral: -40 }));
@@ -1890,24 +1957,7 @@ export class SpaceSlice {
 
   _updateAttract(dt) {
     const t = performance.now() / 1000;
-    this.fleetGroup.visible = true;
-    this.swarm.enemy.group.visible = true;
-    this.swarm.ally.group.visible = true;
-    this._hideLaunch = false;
-    this.bgBeams.visible = true;
-    this.dreadnought.visible = true;
-    this.shieldBubble.visible = true;
-    this.bayBarrier.visible = true;
-    this.mediumCarrierGroup.visible = true;
-    this.allyPatrolGroup.visible = true;
-    for (const s of this.bgShips) s.obj.visible = s.role !== 'allyReturn';
-    this.interiorGroup.visible = false;
-    this.dock.visible = false;
-    this.catapultGroup.visible = false;
-    this.finaleDread.visible = false;
-    for (const w of this.wingmen) w.visible = false;
-    this.playerShip.visible = false;
-    for (const f of this.engineFlames) f.visible = false;
+    // アトラクトでも表示切り替えはしない（全区間常時表示）
     const a = t * 0.07;
     this.rig.position.set(Math.sin(a) * 900, 240 + Math.sin(t * 0.11) * 90, -2050 + Math.cos(a) * 900);
     const lookM = new THREE.Matrix4().lookAt(
@@ -1985,7 +2035,10 @@ export class SpaceSlice {
     // 船内工場: コンベア搬送・ロボットアーム・吊り船体
     if (this.interiorGroup.visible) {
       for (const { unit, offset } of this.factoryMovers) {
-        unit.position.z = -2662 - ((offset + t * 13) % 378);
+        const cyc = (offset + t * 13) % 378;
+        unit.position.z = -2662 - cyc;
+        const fade = Math.min(1, cyc / 26, (378 - cyc) / 26);
+        unit.scale.setScalar(Math.max(0.001, fade));
       }
       for (const arm of this.robotArms) {
         arm.shoulder.rotation.z = arm.side * (0.55 + Math.sin(t * 0.7 + arm.phase) * 0.22);
@@ -1993,7 +2046,10 @@ export class SpaceSlice {
         arm.elbow.rotation.z = -arm.side * (1.15 + Math.sin(t * 0.9 + arm.phase) * 0.3);
       }
       for (const { unit, offset } of this.hangingHulls) {
-        unit.position.z = -2680 - ((offset + t * 9) % 330);
+        const cyc = (offset + t * 9) % 330;
+        unit.position.z = -2680 - cyc;
+        const fade = Math.min(1, cyc / 24, (330 - cyc) / 24);
+        unit.scale.setScalar(Math.max(0.001, fade));
         unit.rotation.z = Math.sin(t * 0.8 + offset) * 0.05;
       }
     }
@@ -2018,10 +2074,12 @@ export class SpaceSlice {
     const tangent2 = ahead2.clone().sub(ahead).normalize();
     // 曲率からバンク
     const turn = new THREE.Vector3().crossVectors(tangent, tangent2).y;
-    // 室内（格納庫〜脱出）は水平を保つ。宇宙でもロールは控えめに
-    const bankGain = cut >= 6 && cut <= 10 ? 26 : 95;
-    const bankTarget = clamp(turn * bankGain, -0.4, 0.4);
-    this.bank = lerp(this.bank || 0, bankTarget, Math.min(1, dt * 2.4));
+    // 室内（格納庫〜脱出）は水平を保つ。ゲインは位置で連続に変え、
+    // カット境界でバンクが跳ねないようにする（酔い対策）
+    const inside = smoothstep(-1780, -2080, pos.z) * (1 - smoothstep(-3720, -3920, pos.z));
+    const bankGain = lerp(95, 26, inside);
+    const bankTarget = clamp(turn * bankGain, -0.38, 0.38);
+    this.bank = lerp(this.bank || 0, bankTarget, 1 - Math.exp(-dt * 2.1));
 
     // 操縦者オフセット（回避）
     const steer = this.input;
@@ -2029,9 +2087,24 @@ export class SpaceSlice {
     this.steerPos.x = lerp(this.steerPos.x, steer.steerX * 10.5, Math.min(1, dt * 5));
     this.steerPos.y = lerp(this.steerPos.y, steer.steerY * 6.5, Math.min(1, dt * 5));
 
+    // 右・上フレームは前フレームから連続に運ぶ（平行移動）。
+    // レールが真上/真下を向く区間で worldUp との外積が退化し、
+    // 上方向が瞬時に反転して画面が跳ねるのを防ぐ。
     const worldUp = V3(0, 1, 0);
-    const right = new THREE.Vector3().crossVectors(tangent, worldUp).normalize();
-    if (right.lengthSq() < 0.01) right.set(1, 0, 0);
+    const desiredRight = new THREE.Vector3().crossVectors(tangent, worldUp);
+    if (!this._frameRight) {
+      this._frameRight = desiredRight.lengthSq() > 0.01
+        ? desiredRight.clone().normalize() : V3(1, 0, 0);
+    } else if (desiredRight.lengthSq() > 0.04) {
+      desiredRight.normalize();
+      if (desiredRight.dot(this._frameRight) < 0) desiredRight.negate();
+      this._frameRight.lerp(desiredRight, 1 - Math.exp(-dt * 3.5));
+    }
+    const right = this._frameRight.clone()
+      .addScaledVector(tangent, -this._frameRight.dot(tangent));
+    if (right.lengthSq() < 0.001) right.set(1, 0, 0);
+    right.normalize();
+    this._frameRight.copy(right);
     const up = new THREE.Vector3().crossVectors(right, tangent).normalize();
     this.forward = tangent; this.right = right; this.up = up;
     this.playerPos = pos.clone()
@@ -2039,49 +2112,71 @@ export class SpaceSlice {
       .addScaledVector(up, this.steerPos.y);
     this.rig.position.copy(this.playerPos);
 
-    // 視線: 基本は進行方向、カットにより対象へバイアス
+    // 視線: 基本は進行方向、カットにより対象へバイアス。
+    // バイアスはカット境界の前後で包絡（数秒かけて入って抜ける）にし、
+    // 視線ターゲット自体も低域通過して、境界で視界がパッと振れないようにする。
     let lookTarget = pos.clone().addScaledVector(tangent, 120);
-    const bias = (target, w) => { lookTarget.lerp(target, w); };
+    const localSec = local * CUTS[cut].dur;
+    const env = cutEnvelope(localSec, CUTS[cut].dur, 3.2);
+    const bias = (target, w) => { lookTarget.lerp(target, w * env); };
     if (cut === 3) {
-      // 通り抜ける中型母艦へ視線を少し振る（進行方向は保つ）
-      const mc = MEDIUM_CARRIERS[clamp(Math.floor(local * 4), 0, 3)];
-      bias(mc.pos.clone(), 0.34);
+      // 通り抜ける中型母艦へ視線を少し振る（母艦間もクロスフェード）
+      const f = clamp(local * 4, 0, 3.999);
+      const i0 = Math.floor(f);
+      const mcPos = MEDIUM_CARRIERS[i0].pos.clone()
+        .lerp(MEDIUM_CARRIERS[Math.min(3, i0 + 1)].pos, smoothstep(0.55, 1, f - i0));
+      bias(mcPos, 0.34);
     }
     if (cut === 1) bias(V3(-200, 25, -950), 0.1); // 味方母艦群の方へ少しだけ
-    if (cut === 4) bias(DREAD_POS, 0.82);
-    if (cut === 5) bias(BAY_POS, 0.7);
+    if (cut === 4) bias(DREAD_POS, 0.55);
+    if (cut === 5) bias(BAY_POS, 0.55);
     if (cut === 7) bias(V3(0, 0, INNER_DOOR_Z), 0.55);
-    if (cut === 9) bias(CORE_POS, 0.88);
+    if (cut === 9) bias(CORE_POS, 0.7);
     if (cut === 11) bias(this.finaleDread.position, 0.55);
-    const lookM = new THREE.Matrix4().lookAt(this.playerPos, lookTarget, up);
+    // 視線は「点」ではなく「方向」を滑らかにする（点の遅れが自機に近づくと
+    // 方向が急旋回して気持ち悪くなるため）
+    const lookDir = lookTarget.sub(this.playerPos).normalize();
+    if (!this._smoothLookDir) this._smoothLookDir = lookDir.clone();
+    this._smoothLookDir.lerp(lookDir, 1 - Math.exp(-dt * 3.0)).normalize();
+    this._smoothLook = this.playerPos.clone().addScaledVector(this._smoothLookDir, 160);
+    const lookM = new THREE.Matrix4().lookAt(this.playerPos, this._smoothLook, up);
     this.rig.quaternion.setFromRotationMatrix(lookM);
     this.rig.rotateZ(this.bank + this.steerPos.x * -0.012);
     this.rig.updateMatrixWorld(true);
-    // 照準（ジャイロ/マウス）+ 振動
+    // 照準（ジャイロ/マウス）+ 振動（振動オフセットも低域通過して滑らかに）
     this.shake = Math.max(0, this.shake - dt * 1.8);
-    const shX = (this.rand() - 0.5) * this.shake * 0.05;
-    const shY = (this.rand() - 0.5) * this.shake * 0.05;
-    if (cut === 5 || cut === 10) this.shake = Math.max(this.shake, 0.22);
+    const shakeFloor = 0.2 * Math.max(
+      cut === 5 ? env : 0, cut === 10 ? env : 0);
+    const shakeAmp = Math.max(this.shake, shakeFloor);
+    this._shakeOff = this._shakeOff || { x: 0, y: 0 };
+    const shK = 1 - Math.exp(-dt * 18);
+    this._shakeOff.x = lerp(this._shakeOff.x, (this.rand() - 0.5) * shakeAmp * 0.035, shK);
+    this._shakeOff.y = lerp(this._shakeOff.y, (this.rand() - 0.5) * shakeAmp * 0.035, shK);
     this.camera.rotation.set(
-      this.input.aimPitch + shY, -this.input.aimYaw + shX, 0, 'YXZ');
-    // FOV（加速感）
-    const speedFeel = (cut === 0 && local > 0.55) || cut === 5 || cut === 10 ? 72 : 64;
-    this.camera.fov = lerp(this.camera.fov, speedFeel, Math.min(1, dt * 2));
+      this.input.aimPitch + this._shakeOff.y, -this.input.aimYaw + this._shakeOff.x, 0, 'YXZ');
+    // FOV（加速感）も包絡で連続に
+    const fovBoost = Math.max(
+      cut === 0 ? smoothstep(0.45, 0.85, local) : 0,
+      cut === 5 ? env : 0, cut === 10 ? env : 0);
+    this.camera.fov = lerp(this.camera.fov, 64 + 8 * fovBoost, 1 - Math.exp(-dt * 1.6));
     this.camera.updateProjectionMatrix();
     // 自機は非表示のまま（コックピット視点）
     this.playerShip.visible = false;
     for (const f of this.engineFlames) f.visible = false;
+    // 照明はカットではなく位置・距離で連続に変える
     this.interiorLight.position.copy(this.playerPos).addScaledVector(tangent, 60);
-    this.interiorLight.intensity = cut === 0 ? 220 : cut >= 6 && cut <= 10 ? 260 : 0;
-    this.coreLight.intensity = cut === 9 ? 520 + Math.sin(t * 5) * 110 : 0;
+    const dockGlow = 1 - smoothstep(-120, -420, pos.z);
+    this.interiorLight.intensity = 250 * Math.max(dockGlow, inside);
+    const coreDist = this.playerPos.distanceTo(CORE_POS);
+    this.coreLight.intensity = (520 + Math.sin(t * 5) * 110) * smoothstep(900, 420, coreDist);
 
     // 僚機フォーメーション
+    const formScale = lerp(1, 0.42, inside); // 室内では隊形を絞る（位置で連続）
     this.wingmen.forEach((w, i) => {
-      if (!w.visible) return;
       const off = w.userData.offset;
       const p = this.playerPos.clone()
-        .addScaledVector(right, off.x).addScaledVector(up, off.y)
-        .addScaledVector(tangent, -off.z * -1);
+        .addScaledVector(right, off.x * formScale).addScaledVector(up, off.y * formScale)
+        .addScaledVector(tangent, off.z * lerp(1, 0.7, inside));
       p.y += Math.sin(t * 1.3 + i * 1.7) * 1.6;
       if (this._wingSnap) w.position.copy(p);
       else w.position.lerp(p, Math.min(1, dt * 3.2));
@@ -2138,8 +2233,8 @@ export class SpaceSlice {
 
     // --- 更新系 ---
     this.updaters = (this.updaters || []).filter(fn => fn(dt) !== false);
-    this._updateFleetBattle(dt, cut >= 1 && cut <= 5);
-    if (cut <= 5 || cut === 11) this._updateSwarm(dt, t, true);
+    this._updateFleetBattle(dt, true);
+    this._updateSwarm(dt, t, true);
     this._updateEnemyFire(dt, cut);
     this._updateBullets(dt);
     this._updateShooting(dt);

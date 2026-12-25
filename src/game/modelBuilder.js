@@ -8,7 +8,7 @@ import * as THREE from 'three';
 const matCache = new Map();
 export function mat(color, opts = {}) {
   const key = [color, opts.emissive ?? 0, opts.emissiveIntensity ?? 0,
-    opts.metalness ?? 0.35, opts.roughness ?? 0.5, opts.opacity ?? 1].join('|');
+    opts.metalness ?? 0.35, opts.roughness ?? 0.5, opts.opacity ?? 1, opts.doubleSide ? 1 : 0].join('|');
   if (!matCache.has(key)) {
     matCache.set(key, new THREE.MeshStandardMaterial({
       color,

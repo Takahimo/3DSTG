@@ -65,6 +65,28 @@ const game = new SpaceSlice($('gl-canvas'), {
 });
 window.__sd6 = { game, CUTS, TOTAL_TIME };
 
+// ---------- ブラウザ拡大（ピンチ/ダブルタップズーム）防止 ----------
+// iOS Safariは user-scalable=no を無視するため、ジェスチャイベントと
+// マルチタッチ移動を止める。両手で発射ボタンを押す操作がピンチと
+// 誤認されて画面が拡大し、戻せなくなるのを防ぐ。
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+// ダブルタップズーム防止（ゲーム画面上のみ。ロビーのボタン連打は妨げない）
+let lastTapEnd = 0;
+document.addEventListener('touchend', (e) => {
+  if (game.mode !== 'playing') return;
+  const now = performance.now();
+  if (now - lastTapEnd < 320) e.preventDefault();
+  lastTapEnd = now;
+}, { passive: false });
+
+
+
 // ---------- HUD ----------
 const crewStrip = $('hud-crew-strip');
 crewStrip.innerHTML = SEAT_CONFIG.map((s, i) => `
