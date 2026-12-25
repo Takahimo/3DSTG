@@ -194,8 +194,8 @@ function scaleScene() {
     { build: createEnemyFighter, x: -518, h: 4.8, label: '敵戦闘機 ×1.3', labelDx: 30 },
     { build: createEnemyCruiser, x: -438, h: 92.7, label: '敵巡洋艦 ×25' },
     { build: createAllyBattleship, x: -218, h: 116, label: '味方戦艦 ×59', ry: Math.PI/2 },
-    // 母船はゲーム内スケール×1.9（直径約643 ≒ 自機の約174倍）
-    { build: createEnemyDreadnought, x: 190, h: 331 * 1.9, label: '敵母船 ×174', hatch: true, scale: 1.9 },
+    // 母船はゲーム内スケール×6.0（直径約2,032 ≒ 自機の約549倍）
+    { build: createEnemyDreadnought, x: 190, h: 338.6 * 6.0, label: '敵母船 ×549', hatch: true, scale: 6.0 },
   ];
   for (const it of items) {
     const o = it.build();
@@ -245,9 +245,9 @@ const BUILDERS = {
   formation: { label: '敵戦闘機 編隊（6機・種類と色は混成）', build: formation, dist: 30 },
   cruiser:   { label: '敵巡洋艦（自機の25倍）', build: createEnemyCruiser, dist: 195 },
   medium:    { label: '中型敵母艦（縦長くさび形・ゲーム内代表スケールで自機の約58倍）', build: createEnemyMediumCarrier, dist: 330 },
-  dread:     { label: '敵母船ドレッドノート（ゲーム内×1.9で自機の約174倍・離発着口付き）', build: createEnemyDreadnought, dist: 570 },
+  dread:     { label: '敵母船ドレッドノート（ゲーム内×6.0で自機の約549倍・円形離発着口付き）', build: createEnemyDreadnought, dist: 570 },
   ally:      { label: '味方戦艦（自機の59倍）', build: createAllyBattleship, dist: 410 },
-  scale:     { label: '同スケール対比図（母船はゲーム内×1.9）', build: scaleScene, dist: 1180 },
+  scale:     { label: '同スケール対比図（母船はゲーム内×6.0）', build: scaleScene, dist: 3400 },
   fleet:     { label: '艦隊戦イメージ', build: fleetScene, dist: 660 },
 };
 

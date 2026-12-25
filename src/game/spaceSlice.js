@@ -4,7 +4,7 @@
 // 味方母艦から発進し、青色系の味方艦隊に見送られ、中型敵母艦の艦隊を
 // 通り抜けて巨大母船へ奇襲する。背景では敵味方数百機の雑魚が常時
 // ドッグファイトし、自機と交戦するのは数えられる程度の編隊のみ。
-// 巨大母船（自機比約174倍）の離発着口から
+// 巨大母船（自機比約549倍。象とアリの対比）の円形離発着口から
 // 発進の流れに逆流して侵入し、格納庫→内部ハッチ破壊→船内工場→
 // エネルギーコア破壊→脱出する。
 import * as THREE from 'three';
@@ -49,8 +49,9 @@ const WAYPOINTS = [
   [25, 2, -1030], [-30, 8, -1160],
   // cut4 中型敵母艦の艦隊を通り抜ける（各母艦の側面カタパルトをスレスレに通過）
   [-104, 22, -1348], [107, -64, -1472], [-111, -54, -1592], [126, 40, -1698], [150, 105, -1835],
-  // cut5 巨大母船周回（中心 0,0,-2050 / 直径約644。距離約720で螺旋）
-  [430, 210, -1660], [150, 500, -1580], [-470, 170, -1540], [-230, -420, -1520], [270, -340, -1480],
+  // cut5 巨大母船の正面を大きくスイープ（中心 0,0,-2171 / 直径約2032。
+  // リング面から約450〜650手前を横切り、象のような巨体が視界を覆う）
+  [1050, 460, -1380], [460, 1080, -1320], [-980, 580, -1380], [-700, -860, -1340], [600, -920, -1300],
   // cut6 離発着口へ逆流突入（開口前面 z=-1955）
   [90, -60, -1780], [0, 0, -1900], [0, 0, -2040],
   // cut7 格納庫デッキ
@@ -69,7 +70,7 @@ const WAYPOINTS = [
 // 各カット開始時点のウェイポイント index
 const CUT_WP_START = [0, 2, 6, 8, 13, 18, 21, 24, 26, 29, 32, 35];
 
-const DREAD_POS = V3(0, 0, -2050);
+const DREAD_POS = V3(0, 0, -2171); // 円形ポート前面 z≒-1955 に合わせた中心位置
 // 中型敵母艦の艦隊（カット4でこの間を通り抜ける）
 const MEDIUM_CARRIERS = [
   { pos: V3(-186, 46, -1348), rotY: 0.28, scale: 1.28 },
@@ -79,9 +80,9 @@ const MEDIUM_CARRIERS = [
   { pos: V3(-545, 235, -1760), rotY: 0.55, scale: 1.02 },
 ];
 const CORE_POS = V3(0, 0, -3180);
-const BAY_POS = V3(0, 0, -1955);      // 離発着口の開口前面（母船×1.9スケール時）
+const BAY_POS = V3(0, 0, -1950);      // 円形離発着口の開口前面（母船×6スケール時）
 const INNER_DOOR_Z = -2560;           // 内部ハッチ（破壊可能な扉）
-export const DREAD_SCALE = 1.9;       // 母船直径 339×1.9≒644（自機全長3.7の約174倍）
+export const DREAD_SCALE = 6.0;       // 母船直径 339×6≒2032（自機全長3.7の約549倍。象とアリ）
 
 export class SpaceSlice {
   constructor(canvas, hooks = {}) {
@@ -108,9 +109,9 @@ export class SpaceSlice {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x04060c);
-    this.scene.fog = new THREE.Fog(0x04060c, 1100, 5400);
+    this.scene.fog = new THREE.Fog(0x04060c, 1700, 10500); // 巨大母船が遠くから見える距離まで
     // コックピット視点（自機モデルは表示しない一人称）。FOVは縦64°基準
-    this.camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.1, 14000);
+    this.camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.1, 22000);
     this.rig = new THREE.Group();          // レール上の自機位置・姿勢
     this.rig.add(this.camera);
     this.scene.add(this.rig);
@@ -346,7 +347,7 @@ export class SpaceSlice {
     const enemyBg1 = this._coloredMerge(createEnemyCruiser());
     enemyBg1.position.set(520, 110, -1080); enemyBg1.rotation.z = 0.12; enemyBg1.scale.setScalar(1.15);
     const enemyBg2 = this._coloredMerge(createEnemyDreadnought());
-    enemyBg2.position.set(920, 330, -1980); enemyBg2.scale.setScalar(1.1); enemyBg2.rotation.y = -0.4;
+    enemyBg2.position.set(2300, 720, -3600); enemyBg2.scale.setScalar(2.6); enemyBg2.rotation.y = -0.4;
     const enemyBg3 = this._coloredMerge(createEnemyCruiser());
     enemyBg3.position.set(-720, 250, -1620); enemyBg3.rotation.z = -0.2;
     // role: allyStart=開始直後の味方母艦群 / allyReturn=帰還 / enemyBg=遠景敵艦
@@ -430,7 +431,7 @@ export class SpaceSlice {
     this.dreadnought = this._prepareShip(dreadModel,
       o => shieldGroups.has(o) || dreadTargetTurrets.has(o));
     this.dreadnought.position.copy(DREAD_POS);
-    this.dreadnought.scale.setScalar(DREAD_SCALE); // 直径約644 ≒ 自機の約174倍
+    this.dreadnought.scale.setScalar(DREAD_SCALE); // 直径約2032 ≒ 自機の約549倍
     this.scene.add(this.dreadnought);
     this.shieldGenObjs = [];
     this.dreadTurretObjs = [];
@@ -458,16 +459,19 @@ export class SpaceSlice {
     this.bayBarrier.position.copy(BAY_POS);
     const barrierMat = new THREE.MeshBasicMaterial({ color: 0xff4d12, transparent: true,
       opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.bayBarrier.add(new THREE.Mesh(new THREE.PlaneGeometry(99, 57), barrierMat));
-    const barrierGrid = new THREE.Mesh(new THREE.PlaneGeometry(99, 57, 12, 7),
-      new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.4,
-        wireframe: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    this.bayBarrier.add(barrierGrid);
+    // 円形ポートに合わせた円形バリア（四角いグリッドは廃止）
+    this.bayBarrier.add(new THREE.Mesh(new THREE.CircleGeometry(141, 40), barrierMat));
+    for (const [rr, tube] of [[141, 2.2], [104, 1.4], [66, 1.1]]) {
+      const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(rr, tube, 5, 48),
+        new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.4,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      this.bayBarrier.add(ringMesh);
+    }
     this.scene.add(this.bayBarrier);
 
     // --- フィナーレ用ドレッドノート（爆発するコピー） ---
     this.finaleDread = this._coloredMerge(createEnemyDreadnought());
-    this.finaleDread.position.set(-540, 130, -4520);
+    this.finaleDread.position.set(-1650, 430, -6600);
     this.finaleDread.scale.setScalar(DREAD_SCALE);
     this.finaleDread.rotation.set(0.15, 0.5, 0.1);
     this.scene.add(this.finaleDread); // 常時表示（遠景の敵母船として見えている）
@@ -782,15 +786,15 @@ export class SpaceSlice {
       // 離発着口からの発進流（敵のみ・自機はこの流れに逆流して侵入する）
       if (side === 'enemy') {
         for (let i = 0; i < this.launchCount; i++) {
-          const lane = (i % 3 - 1) * 25;
+          const lane = (i % 3 - 1) * 42;
           const cycle = 8.5;
           const p01 = ((t / cycle) + i / this.launchCount) % 1;
           const ease = p01 * p01 * (0.55 + 0.45 * p01);
           const out = lane === 0 ? (i % 2 ? 1 : -1) : Math.sign(lane);
           tmp.set(
-            lane + out * ease * ease * 620 + Math.sin(p01 * 5 + i) * 6 * p01,
-            Math.sin(i * 2.39) * 9 + ease * ease * (i % 2 ? 340 : -310),
-            -2025 + ease * 760);
+            lane + out * ease * ease * 980 + Math.sin(p01 * 5 + i) * 6 * p01,
+            Math.sin(i * 2.39) * 26 + ease * ease * (i % 2 ? 560 : -520),
+            -1985 + ease * 820);
           head.set(out * ease * 1.5, (i % 2 ? 0.75 : -0.68) * ease, 1).normalize();
           const scaleMul = Math.min(1, p01 / 0.04) * (p01 > 0.94 ? Math.max(0, (1 - p01) / 0.06) : 1);
           place(tmp, head, out * ease * 0.9, scaleMul * 0.6);
@@ -993,6 +997,20 @@ export class SpaceSlice {
       box(g, 7, 13, len * 0.92, armorDark, 0, h / 2 + 8, zc);
       box(g, 1.4, 1.4, len * 0.92, glow(0xff2a1a, 1.5), 0, h / 2 + 15, zc);
     };
+    // 円形ポート（直径約288）から格納庫ケーシングへの漏斗状接続部。
+    // 象のような母船の口から、アリの自機が細い艦内へ吸い込まれる形。
+    const funnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(143, 72, 230, 28, 1, true),
+      mat(0x363c45, { metalness: 0.45, roughness: 0.6, doubleSide: true }));
+    funnel.rotation.x = Math.PI / 2;
+    funnel.position.z = -2065;
+    g.add(funnel);
+    for (let j = 0; j < 4; j++) {
+      const rr = 143 - j * 23;
+      part(g, new THREE.TorusGeometry(rr, 2.2, 5, 36), j % 2 ? armorDark : rib, 0, 0, -1962 - j * 62);
+      part(g, new THREE.TorusGeometry(rr - 3, 1.1, 4, 36), glow(j % 2 ? 0xffc23d : 0xff7a1a, 1.3),
+        0, 0, -1992 - j * 62);
+    }
     casing(130, 82, -1952, -2548);   // 格納庫区間
     casing(150, 96, -2612, -3092);   // 工場区間
     const collar = (r0, r1, z0, z1) => {
@@ -1512,58 +1530,109 @@ export class SpaceSlice {
     return this.zakoTemplates[type * 3 + color];
   }
 
-  // 敵編隊（バンク付き接近→射撃→離脱を繰り返す。種類・色は混成）
+  // 敵編隊（種類・色は混成）。倒せる感覚を優先した2モード:
+  //  - approach: 艦隊を組んで正面からこちらへ来る。遠くからゆっくり近づき、
+  //    射程内でしばらく滞在してから脇を抜けて離脱する（狙って倒せる）
+  //  - cross: 自機の前を横切ってゆっくり過ぎる。横方向の流れを追って撃てる
   spawnFormation(count, opts = {}) {
+    const mode = opts.mode || 'approach';
     const group = new THREE.Group();
     this.scene.add(group);
     (this.spawned ||= []).push(group);
     const members = [];
-    const offsets = [[0, 0, 0], [-19, 6, 14], [19, 6, 14], [-38, 13, 30], [38, 13, 30], [0, -13, 22]];
+    // 大きめのV字/横列（艦隊感）。approachはV字、crossは横一列エシュロン
+    // group +Z が進行方向。approachは先頭機が最前方のV字、
+    // crossは進行方向（画面の横方向）に長く連なる横列エシュロン
+    const offsets = mode === 'cross'
+      ? [[0, 0, 66], [15, 6, 33], [-15, 6, 33], [30, 12, 0], [-30, 12, 0],
+         [45, 18, -33], [-45, 18, -33], [8, -13, 50], [-8, -13, 50]]
+      : [[0, 0, 0], [-30, 8, -24], [30, 8, -24], [-60, 16, -48], [60, 16, -48],
+         [0, -18, -36], [-90, 24, -72], [90, 24, -72], [0, 26, -60]];
     for (let i = 0; i < count; i++) {
       const ship = this._pickZako().clone();
-      ship.scale.setScalar(opts.scale || 3.1);
+      ship.scale.setScalar(opts.scale || 5.2);
       group.add(ship);
       const t = this.addTarget({
-        obj: ship, radius: 8.5, hp: opts.hp || 34, score: 400, kind: 'fighter',
+        obj: ship, radius: 14.5, hp: opts.hp || 26, score: 400, kind: 'fighter',
         canFire: true, explodeScale: 1.1,
       });
       members.push({ ship, target: t, offset: V3(...offsets[i % offsets.length]) });
     }
     const form = {
-      group, members, age: 0, dur: opts.dur || 26,
-      lateral: opts.lateral ?? (this.rand() - 0.5) * 90,
-      vertical: opts.vertical ?? (this.rand() - 0.5) * 44,
+      group, members, age: 0, dur: opts.dur || 26, mode,
+      lateral: opts.lateral ?? (this.rand() - 0.5) * 70,
+      vertical: opts.vertical ?? (this.rand() - 0.5) * 36,
       phase: this.rand() * 10,
+      dir: opts.dir ?? (this.rand() < 0.5 ? -1 : 1), // crossの横切り方向
     };
     form.update = (dt) => {
       form.age += dt;
-      // 自機前方 dist を 300→-70→300 と往復（2周アプローチ）
-      const cyc = (form.age % 13) / 13;
-      const startDist = form.age < 13 ? 560 : 265; // 初回は遠くから接近（出現ポップ防止）
-      let dist = cyc < 0.62 ? lerp(startDist, -55, cyc / 0.62) : lerp(-55, 265, (cyc - 0.62) / 0.38);
-      if (form.age > form.dur) dist += (form.age - form.dur) * 190; // 終了時は離脱して消える
-      const weave = Math.sin(form.age * 0.55 + form.phase) * 34;
-      const anchor = this.playerPos.clone()
-        .addScaledVector(this.forward, dist)
-        .addScaledVector(this.right, form.lateral + weave)
-        .addScaledVector(this.up, form.vertical + Math.cos(form.age * 0.4 + form.phase) * 13);
+      const age = form.age;
+      let anchor, heading, bank;
+      if (mode === 'cross') {
+        // 前方約200の距離を、横方向へゆっくり過ぎる（約13秒かけて横断）。
+        // 射程内に長く留まるので、流れを追いながら次々倒せる。
+        const span = 15;
+        const p01 = clamp(age / span, 0, 1);
+        const lat = form.dir * lerp(-235, 235, p01);
+        const dist = 178 + Math.sin(p01 * Math.PI) * -32; // 中央で少し近づく
+        anchor = this.playerPos.clone()
+          .addScaledVector(this.forward, dist)
+          .addScaledVector(this.right, lat)
+          .addScaledVector(this.up, form.vertical + Math.sin(age * 0.5 + form.phase) * 9);
+        heading = this.right.clone().multiplyScalar(form.dir)
+          .addScaledVector(this.forward, -0.12).normalize();
+        bank = form.dir * 0.32 + Math.sin(age * 0.8 + form.phase) * 0.12;
+        if (age > span + 1.5) {
+          for (const m of members) if (m.target.alive) m.target.alive = false;
+          group.visible = false;
+          return false;
+        }
+      } else {
+        // approach: 正面遠方から艦隊で接近 → 射程内で滞在 → 脇を抜けて離脱。
+        // 接近はゆっくり（約9秒）、滞在は約6秒。2波目も同じリズムで来る。
+        const cycLen = 19;
+        const cycT = age % cycLen;
+        const wave = Math.floor(age / cycLen);
+        let dist;
+        if (cycT < 9) {
+          // 遠方620→射程150へ、最初速く後半ゆっくり（狙いが定まる）
+          const k = cycT / 9;
+          dist = lerp(wave === 0 ? 640 : 430, 128, 1 - Math.pow(1 - k, 1.7));
+        } else if (cycT < 15) {
+          // 射程内でゆっくり前進しながら滞在（倒しどころ）
+          dist = lerp(128, 92, (cycT - 9) / 6);
+        } else {
+          // 脇を抜けて後方へ離脱し、次の波へ
+          dist = lerp(92, -190, (cycT - 15) / 4);
+        }
+        if (age > form.dur) dist += (age - form.dur) * 150;
+        const weave = Math.sin(age * 0.42 + form.phase) * 22;
+        const passSide = cycT >= 15 ? form.dir * smoothstep(15, 17.5, cycT) * 85 : 0;
+        anchor = this.playerPos.clone()
+          .addScaledVector(this.forward, dist)
+          .addScaledVector(this.right, form.lateral + weave + passSide)
+          .addScaledVector(this.up, form.vertical + Math.cos(age * 0.34 + form.phase) * 10);
+        heading = this.forward.clone().negate()
+          .addScaledVector(this.right, Math.cos(age * 0.42 + form.phase) * 0.16).normalize();
+        bank = clamp(-Math.cos(age * 0.42 + form.phase) * 0.55, -0.7, 0.7);
+        if (age > form.dur + 3.5) {
+          for (const m of members) if (m.target.alive) m.target.alive = false;
+          group.visible = false;
+          return false;
+        }
+      }
       const prev = group.position.clone();
       if (!form.snapped) { group.position.copy(anchor); form.snapped = true; }
-      else group.position.lerp(anchor, Math.min(1, dt * 2.2));
-      const vel = group.position.clone().sub(prev);
-      // 機首は進行方向（接近時は自機向き）+ バンク
-      const look = group.position.clone().add(vel.lengthSq() > 0.001 ? vel : this.forward.clone().negate());
+      else group.position.lerp(anchor, Math.min(1, dt * 2.6));
+      // 機首はモードごとの進行方向 + バンク（crossは横向きに飛ぶ）
+      const look = group.position.clone().add(heading);
       group.lookAt(look);
-      group.rotateZ(clamp(-Math.cos(form.age * 0.55 + form.phase) * 0.85, -1, 1));
+      group.rotateZ(bank);
       for (const m of members) {
         m.ship.position.copy(m.offset);
-        m.ship.rotation.z = Math.sin(form.age * 1.7 + m.offset.x) * 0.3;
+        m.ship.rotation.z = Math.sin(age * 1.4 + m.offset.x) * 0.22;
         m.ship.rotation.y = 0; // group +Z が進行方向、モデル正面も+Z
-      }
-      if (form.age > form.dur + 3.2) {
-        for (const m of members) if (m.target.alive) { m.target.alive = false; }
-        group.visible = false;
-        return false;
       }
       return true;
     };
@@ -1700,11 +1769,11 @@ export class SpaceSlice {
         },
       });
     });
-    // 母船砲塔（×1.9スケールに合わせて半径拡大）
+    // 母船砲塔（×6スケールに合わせて半径拡大）
     this.dreadTurretObjs.forEach((clone) => {
       clone.visible = true;
       this.addTarget({
-        obj: clone, radius: 15, hp: 60, score: 700, kind: 'turret',
+        obj: clone, radius: 44, hp: 60, score: 700, kind: 'turret',
         canFire: true, explodeScale: 2.2, cutGate: 4,
       });
     });
@@ -1712,7 +1781,7 @@ export class SpaceSlice {
     this.shieldGenObjs.forEach((clone) => {
       clone.visible = true;
       this.addTarget({
-        obj: clone, radius: 31, hp: 320, score: 3000, kind: 'shieldGen',
+        obj: clone, radius: 96, hp: 320, score: 3000, kind: 'shieldGen',
         explodeScale: 4.2, cutGate: 4, hideOnDestroy: false,
         onDestroy: () => {
           this.shieldGensAlive--;
@@ -1720,7 +1789,7 @@ export class SpaceSlice {
           if (this.shieldGensAlive <= 0) {
             this.shieldBubble.visible = false;
             this.bayBarrier.visible = false;
-            this.explosion(BAY_POS, 5, 0xff7a1a);
+            this.explosion(BAY_POS, 9, 0xff7a1a);
             this.hooks.onCue?.('slice_shield_down');
             this.hooks.onBanner?.('LAUNCH BAY EXPOSED', '発進口シールド消滅 — 発進の流れに逆らって突入せよ');
             this.score += 2000;
@@ -1846,20 +1915,25 @@ export class SpaceSlice {
     const t0 = this.cutStartTime[ci];
     const at = (sec, fn) => this._schedule(t0 + sec, fn);
     // 表示の切り替えはしない。全ジオメトリ常時表示で、場面はレール移動だけで繋がる。
+    if (ci === 1) {
+      // 艦隊戦の中へ入る途中、前を横切る敵編隊
+      at(6, () => this.spawnFormation(6, { mode: 'cross', vertical: 16 }));
+    }
     if (ci === 2) {
-      at(0.5, () => this.spawnFormation(5, { dur: 22 }));
-      at(8.5, () => this.spawnFormation(5, { dur: 14, lateral: -40 }));
+      // 艦隊を組んで正面から来る第1波 + 前をゆっくり過ぎる横切り編隊
+      at(0.5, () => this.spawnFormation(7, { mode: 'approach', dur: 24 }));
+      at(6.5, () => this.spawnFormation(6, { mode: 'cross', vertical: -12 }));
     }
     if (ci === 3) {
-      at(2, () => this.spawnFormation(4, { dur: 20, scale: 2.2 }));
-      at(12, () => this.spawnFormation(4, { dur: 12, lateral: 52, vertical: 18 }));
+      at(1.5, () => this.spawnFormation(6, { mode: 'cross', vertical: 20 }));
+      at(9, () => this.spawnFormation(6, { mode: 'approach', dur: 16, lateral: 36, scale: 3.0 }));
     }
     if (ci === 4) {
-      at(1, () => this.spawnFormation(5, { dur: 20 }));
-      at(11, () => this.spawnFormation(3, { dur: 11, lateral: -52, vertical: 26 }));
+      at(1, () => this.spawnFormation(7, { mode: 'approach', dur: 22 }));
+      at(10, () => this.spawnFormation(5, { mode: 'cross', vertical: 30 }));
     }
     if (ci === 5) {
-      at(0.5, () => this.spawnFormation(3, { dur: 9, lateral: 30, vertical: 14 }));
+      at(0.5, () => this.spawnFormation(5, { mode: 'approach', dur: 10, lateral: 30, vertical: 14 }));
       if (this.shieldGensAlive > 0) {
         // 救済: 発生器を壊し切れていなくても味方艦隊の集中砲火で落とす（進行は止まらない）
         at(0.9, () => {
@@ -1900,12 +1974,12 @@ export class SpaceSlice {
     const iv = setInterval(() => {
       if (this.mode !== 'playing') { clearInterval(iv); return; }
       const p = center.clone().add(V3(
-        (this.rand() - 0.5) * 620, (this.rand() - 0.5) * 620, (this.rand() - 0.5) * 170));
-      this.explosion(p, 4.2 + this.rand() * 4.2, this.rand() < 0.4 ? 0xffd23d : 0xff7a1a);
+        (this.rand() - 0.5) * 1900, (this.rand() - 0.5) * 1900, (this.rand() - 0.5) * 420));
+      this.explosion(p, 9 + this.rand() * 9, this.rand() < 0.4 ? 0xffd23d : 0xff7a1a);
       if (n % 3 === 0) this.hooks.sfx?.('explosion', 2.4);
       if (++n > 26) {
         clearInterval(iv);
-        this.explosion(center, 20, 0xfff2cc);
+        this.explosion(center, 46, 0xfff2cc);
         this.shake = Math.max(this.shake, 0.9);
         this.finaleDread.visible = false;
         // 残骸
@@ -1913,7 +1987,7 @@ export class SpaceSlice {
           const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(2 + this.rand() * 7, 0),
             mat(0x565d66, { roughness: 0.8 }));
           rock.position.copy(center).add(V3(
-            (this.rand() - 0.5) * 560, (this.rand() - 0.5) * 560, (this.rand() - 0.5) * 220));
+            (this.rand() - 0.5) * 1700, (this.rand() - 0.5) * 1700, (this.rand() - 0.5) * 520));
           rock.userData.vel = V3((this.rand() - 0.5) * 14, (this.rand() - 0.5) * 14, (this.rand() - 0.5) * 8);
           this.scene.add(rock);
           (this.spawned ||= []).push(rock);
@@ -1959,7 +2033,7 @@ export class SpaceSlice {
     const t = performance.now() / 1000;
     // アトラクトでも表示切り替えはしない（全区間常時表示）
     const a = t * 0.07;
-    this.rig.position.set(Math.sin(a) * 900, 240 + Math.sin(t * 0.11) * 90, -2050 + Math.cos(a) * 900);
+    this.rig.position.set(Math.sin(a) * 2100, 520 + Math.sin(t * 0.11) * 180, DREAD_POS.z + Math.cos(a) * 2100);
     const lookM = new THREE.Matrix4().lookAt(
       this.rig.position, V3(DREAD_POS.x, DREAD_POS.y + 20, DREAD_POS.z), V3(0, 1, 0));
     this.rig.quaternion.setFromRotationMatrix(lookM);
@@ -2378,7 +2452,7 @@ export class SpaceSlice {
         if (t.kind === 'bullet') continue;
         this.targetPos(t, p);
         const d = p.distanceTo(this.playerPos);
-        if (d > 900) continue;
+        if (d > (rank(t.kind) === 0 ? 1500 : 900)) continue;
         const aheadDot = p.clone().sub(this.playerPos).normalize().dot(this.forward);
         const score = rank(t.kind) * 10000 + d;
         if (aheadDot > (rank(t.kind) === 0 ? 0.35 : 0.72) && score < bd) { bd = score; best = t; }

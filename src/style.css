@@ -1,18 +1,137 @@
+/* ============================================================
+   Astryx design tokens (Meta) — Neutral theme, dark values
+   出典: https://astryx.atmeta.com/docs/tokens （All Tokens）
+         https://astryx.atmeta.com/docs/color （Neutral theme）
+         https://astryx.atmeta.com/docs/styling-overview
+   React/StyleXは使わず、@astryxdesign/theme-neutral の
+   デザイントークン（セマンティックカラー / 4pxスペーシング /
+   角丸 / タイポグラフィ / モーション）をCSSカスタムプロパティ
+   として取り込む。色はAstryx同様 light-dark() の組で持ち、
+   ゲームは color-scheme: dark 固定でダーク値を使う。
+   ゲーム側の意味付け（シアン=味方/照準、アンバー=操縦者、
+   赤=敵/警告）は既存セマンティック変数にマッピングする。
+   ============================================================ */
 :root {
-  --bg-deep: #060b14;
-  --panel-bg: rgba(10, 17, 30, 0.88);
-  --panel-elev: rgba(16, 26, 44, 0.94);
-  --line-subtle: rgba(148, 175, 209, 0.24);
-  --line-strong: rgba(148, 175, 209, 0.45);
-  --text-main: #eef5ff;
-  --text-muted: #93a7c2;
-  --cyan: #22e5ff;
-  --amber: #ffb82e;
-  --emerald: #34eb89;
-  --crimson: #ff5c5c;
-  --font-display: 'Orbitron', sans-serif;
-  --font-body: 'Noto Sans JP', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  color-scheme: dark;
+
+  /* --- Astryx Neutral color tokens (light / dark) --- */
+  --color-accent: light-dark(#1B1B1B, #F1F1F1);
+  --color-on-accent: light-dark(#FFFFFF, #111111);
+  --color-accent-muted: light-dark(#0000000E, #FFFFFF0C);
+  --color-neutral: light-dark(#0000000F, #FFFFFF1A);
+  --color-background-body: light-dark(#F1F1F1, #1B1B1B);
+  --color-background-surface: light-dark(#FFFFFF, #262626);
+  --color-background-card: light-dark(#FFFFFF, #1B1B1B);
+  --color-background-popover: light-dark(#FFFFFF, #1B1B1B);
+  --color-background-muted: light-dark(#F1F1F1, #1B1B1B);
+  --color-overlay: light-dark(#00000080, #000000CC);
+  --color-text-primary: light-dark(#000000, #FFFFFF);
+  --color-text-secondary: light-dark(#474747, #9E9E9E);
+  --color-text-disabled: light-dark(#919191, #525252);
+  --color-border: light-dark(#00000014, #FFFFFF1A);
+  --color-border-emphasized: light-dark(#D4D4D4, #525252);
+  --color-border-control: light-dark(#D4D4D4, #525252);
+  --color-track: light-dark(#C6C6C6, #5E5E5E);
+  --color-info: light-dark(#0074E2, #6D9CFE);
+  --color-on-info: light-dark(#FFFFFF, #111111);
+  --color-success: light-dark(#198100, #64AF4C);
+  --color-on-success: light-dark(#FFFFFF, #111111);
+  --color-warning: #FFCE2F;
+  --color-on-warning: #111111;
+  --color-error: light-dark(#C9303A, #FF705D);
+  --color-on-error: light-dark(#FFFFFF, #111111);
+  --color-text-info: light-dark(#0067CE, #A1CAFF);
+  --color-text-success: light-dark(#2F7D33, #90CA90);
+  --color-text-warning: light-dark(#836700, #EEC448);
+  --color-text-error: light-dark(#C0262C, #FFAEA7);
+  --color-background-cyan: light-dark(#9AE2F4, #274046);
+  --color-border-cyan: light-dark(#85D5E9, #49ADC4);
+  --color-icon-cyan: light-dark(#004351, #71C7DD);
+  --color-text-cyan: light-dark(#004351, #85D5E9);
+  --color-background-orange: light-dark(#FFC7A1, #503424);
+  --color-border-orange: light-dark(#FFC7A1, #DF843F);
+  --color-text-orange: light-dark(#622700, #FFB37E);
+  --color-background-red: light-dark(#FFC4BE, #5B2B28);
+  --color-border-red: light-dark(#FFAEA7, #FA6762);
+  --color-text-red: light-dark(#76000C, #FFAEA7);
+  --color-background-green: light-dark(#BCE0BB, #2B422B);
+  --color-border-green: light-dark(#AAD4A9, #6AB26B);
+  --color-text-green: light-dark(#00490B, #90CA90);
+
+  /* --- Astryx spacing (4px base) --- */
+  --spacing-0: 0rem;
+  --spacing-0-5: 0.125rem;
+  --spacing-1: 0.25rem;
+  --spacing-1-5: 0.375rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+  --spacing-10: 2.5rem;
+  --spacing-12: 3rem;
+
+  /* --- Astryx size / radius / border / focus --- */
+  --size-element-sm: 28px;
+  --size-element-md: 32px;
+  --size-element-lg: 36px;
+  --radius-none: 0px;
+  --radius-inner: 8px;
+  --radius-element: 12px;
+  --radius-container: 16px;
+  --radius-page: 32px;
+  --radius-full: 9999px;
+  --border-width: 1px;
+  --focus-outline-width: 2px;
+  --focus-outline-style: solid;
+  --focus-outline-color: var(--color-accent);
+  --focus-outline-offset: 3px;
+
+  /* --- Astryx typography (base 14px, ratio 1.2 / Figtree) --- */
+  --font-family-body: 'Figtree', 'Noto Sans JP', -apple-system, system-ui, sans-serif;
+  --font-family-heading: 'Figtree', 'Noto Sans JP', -apple-system, system-ui, sans-serif;
+  --font-family-code: 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+  --font-size-xs: 0.625rem;
+  --font-size-sm: 0.75rem;
+  --font-size-base: 0.875rem;
+  --font-size-lg: 1.0625rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* --- Astryx motion --- */
+  --duration-fast: 175ms;
+  --duration-medium: 410ms;
+  --duration-slow: 975ms;
+  --duration-exit: 175ms;
+  --ease-standard: cubic-bezier(0.24, 1, 0.4, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.6, 0.6);
+
+  /* --- Astryx elevation (low/med/high の3段。値は暗い画面向けに調整) --- */
+  --shadow-low: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-med: 0 4px 12px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --shadow-high: 0 12px 32px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.4);
+
+  /* --- ゲーム側セマンティック変数 → Astryxトークンへマッピング --- */
+  --bg-deep: #060b14; /* 宇宙背景（ゲーム固有。body面より一段暗い） */
+  --panel-bg: color-mix(in srgb, var(--color-background-card) 88%, transparent);
+  --panel-elev: color-mix(in srgb, var(--color-background-surface) 94%, transparent);
+  --panel-hud: color-mix(in srgb, var(--color-background-card) 82%, transparent);
+  --line-subtle: var(--color-border);
+  --line-strong: var(--color-border-emphasized);
+  --text-main: var(--color-text-primary);
+  --text-muted: var(--color-text-secondary);
+  --cyan: var(--color-text-cyan);
+  --amber: var(--color-text-warning);
+  --emerald: var(--color-text-success);
+  --crimson: var(--color-text-error);
+  --font-display: 'Orbitron', var(--font-family-heading);
+  --font-body: var(--font-family-body);
+  --font-mono: var(--font-family-code);
 }
 
 * {
@@ -187,11 +306,11 @@ body {
 
 .panel-box {
   background: var(--panel-bg);
-  border: 1px solid var(--line-subtle);
-  border-radius: 10px;
-  padding: 16px 18px;
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-container);
+  padding: var(--spacing-4) var(--spacing-5);
   backdrop-filter: blur(12px);
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-high);
 }
 
 .form-row {
@@ -219,10 +338,11 @@ body {
 }
 
 .field input {
-  background: rgba(5, 10, 20, 0.88);
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 9px 12px;
+  background: color-mix(in srgb, var(--color-background-muted) 88%, transparent);
+  border: var(--border-width) solid var(--color-border-control);
+  border-radius: var(--radius-element);
+  min-height: var(--size-element-lg);
+  padding: var(--spacing-2) var(--spacing-3);
   color: var(--text-main);
   font-family: var(--font-mono);
   font-size: 16px; /* 16px未満だとiOSがフォーカス時に自動拡大する */
@@ -232,7 +352,9 @@ body {
 }
 
 .field input:focus {
-  border-color: var(--cyan);
+  border-color: var(--color-border-cyan);
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--color-border-cyan);
+  outline-offset: var(--focus-outline-offset);
 }
 
 #input-roomcode {
@@ -257,16 +379,22 @@ body {
 /* Buttons */
 .btn {
   appearance: none;
-  border: 1px solid var(--line-strong);
+  border: var(--border-width) solid var(--line-strong);
   background: var(--panel-elev);
   color: var(--text-main);
   font-family: var(--font-body);
-  font-weight: 700;
-  font-size: 0.86rem;
-  padding: 9px 15px;
-  border-radius: 6px;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-base);
+  min-height: var(--size-element-lg);
+  padding: var(--spacing-2) var(--spacing-4);
+  border-radius: var(--radius-element);
   cursor: pointer;
-  transition: transform 0.1s ease, background 0.15s ease;
+  transition: transform var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard);
+}
+.btn:focus-visible, .btn-icon:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
 }
 
 .btn:active {
@@ -274,30 +402,31 @@ body {
 }
 
 .btn-primary {
-  background: #0e7490;
-  border-color: var(--cyan);
-  color: #ffffff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .btn-accent {
-  background: rgba(217, 119, 6, 0.28);
-  border-color: var(--amber);
-  color: #fde68a;
+  background: var(--color-background-orange);
+  border-color: var(--color-border-orange);
+  color: var(--color-text-orange);
 }
 
 .btn-launch {
   font-family: var(--font-display);
   letter-spacing: 0.08em;
-  background: #047857;
-  border-color: var(--emerald);
-  color: #ffffff;
-  padding: 11px 22px;
-  font-size: 0.92rem;
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: var(--color-on-success);
+  padding: var(--spacing-3) var(--spacing-6);
+  font-size: var(--font-size-base);
 }
 
 .btn-mini {
-  padding: 6px 10px;
-  font-size: 0.76rem;
+  min-height: var(--size-element-sm);
+  padding: var(--spacing-1) var(--spacing-3);
+  font-size: var(--font-size-sm);
 }
 
 .btn-ghost {
@@ -353,17 +482,17 @@ body {
 }
 
 .lobby-pilot-banner {
-  margin-top: 10px;
+  margin-top: var(--spacing-3);
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(217, 119, 6, 0.2);
-  border: 1px solid rgba(255, 184, 46, 0.55);
-  border-radius: 6px;
-  padding: 8px 12px;
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: #fef3c7;
+  gap: var(--spacing-2);
+  background: var(--color-background-orange);
+  border: var(--border-width) solid var(--color-border-orange);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-orange);
 }
 
 .pilot-star {
@@ -379,17 +508,17 @@ body {
 }
 
 .seat-card {
-  background: rgba(7, 13, 24, 0.85);
-  border: 1px solid var(--line-subtle);
-  border-radius: 7px;
-  padding: 8px 10px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .seat-card.is-self {
-  background: rgba(16, 32, 52, 0.92);
+  background: var(--panel-elev);
   border-color: var(--line-strong);
 }
 
@@ -412,11 +541,11 @@ body {
 
 .seat-role {
   font-family: var(--font-display);
-  font-size: 0.62rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 184, 46, 0.22);
-  color: var(--amber);
+  font-size: var(--font-size-xs);
+  padding: var(--spacing-0-5) var(--spacing-1-5);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-orange);
+  color: var(--color-text-orange);
 }
 
 .seat-name {
@@ -501,10 +630,11 @@ body {
 }
 
 .hud-phase-block {
-  background: rgba(7, 13, 24, 0.78);
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  padding: 6px 10px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1-5) var(--spacing-3);
+  box-shadow: var(--shadow-low);
 }
 
 .phase-en {
@@ -568,11 +698,12 @@ body {
 .hud-score-block {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: rgba(7, 13, 24, 0.78);
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  padding: 6px 10px;
+  gap: var(--spacing-3);
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1-5) var(--spacing-3);
+  box-shadow: var(--shadow-low);
 }
 
 .hud-metric {
@@ -602,13 +733,14 @@ body {
 }
 
 .btn-icon {
-  background: rgba(15, 25, 42, 0.92);
-  border: 1px solid var(--line-strong);
+  background: var(--panel-elev);
+  border: var(--border-width) solid var(--line-strong);
   color: var(--cyan);
   font-family: var(--font-display);
-  font-size: 0.62rem;
-  padding: 5px 7px;
-  border-radius: 4px;
+  font-size: var(--font-size-xs);
+  min-height: var(--size-element-sm);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-inner);
   cursor: pointer;
 }
 
@@ -629,10 +761,11 @@ body {
   left: max(12px, env(safe-area-inset-left));
   top: 92px;
   width: min(300px, 34vw);
-  background: rgba(18, 10, 14, 0.84);
-  border: 1px solid rgba(255, 92, 92, 0.5);
-  border-radius: 6px;
-  padding: 7px 12px;
+  background: color-mix(in srgb, var(--color-background-red) 72%, transparent);
+  border: var(--border-width) solid var(--color-border-red);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  box-shadow: var(--shadow-med);
 }
 
 .boss-header {
@@ -691,10 +824,11 @@ body {
   top: 92px;
   left: max(12px, env(safe-area-inset-left));
   text-align: left;
-  background: rgba(6, 12, 24, 0.86);
-  border: 1px solid var(--cyan);
-  border-radius: 6px;
-  padding: 7px 12px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--color-border-cyan);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  box-shadow: var(--shadow-med);
   max-width: min(320px, 40vw);
 }
 
@@ -723,27 +857,28 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(6, 13, 25, 0.86);
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  padding: 7px 12px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  box-shadow: var(--shadow-med);
 }
 
 .comms-speaker {
   font-family: var(--font-display);
-  font-size: 0.64rem;
-  font-weight: 800;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.12em;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(34, 229, 255, 0.16);
-  color: var(--cyan);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-cyan);
+  color: var(--color-text-cyan);
   white-space: nowrap;
 }
 
 .comms-speaker.ai {
-  background: rgba(255, 184, 46, 0.18);
-  color: var(--amber);
+  background: var(--color-background-orange);
+  color: var(--color-text-orange);
 }
 
 .comms-en {
@@ -930,10 +1065,11 @@ body {
 .hull-module,
 .pilot-module,
 .crew-strip {
-  background: rgba(7, 13, 24, 0.8);
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  padding: 6px 8px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1-5) var(--spacing-2);
+  box-shadow: var(--shadow-low);
 }
 
 .module-head {
@@ -1061,11 +1197,12 @@ body {
 /* ==================== RESULT SCREEN ==================== */
 .result-shell {
   background: var(--panel-bg);
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  padding: 20px 22px;
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-container);
+  padding: var(--spacing-6);
   text-align: center;
   backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-high);
 }
 
 .result-metrics {
@@ -1076,10 +1213,10 @@ body {
 }
 
 .r-metric {
-  background: rgba(7, 13, 24, 0.85);
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  padding: 10px;
+  background: var(--panel-hud);
+  border: var(--border-width) solid var(--line-subtle);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-3);
 }
 
 .r-metric span {
@@ -1163,8 +1300,10 @@ body {
 /* --- 宇宙戦スライス単体モード追加分 --- */
 .crew-chip {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  padding: 3px 7px; border: 1px solid var(--seat, #22e5ff); border-radius: 6px;
-  background: rgba(6, 12, 22, 0.72); min-width: 52px;
+  padding: var(--spacing-1) var(--spacing-2);
+  border: var(--border-width) solid var(--seat, var(--color-border-cyan));
+  border-radius: var(--radius-inner);
+  background: var(--panel-hud); min-width: 52px;
 }
 .crew-chip.is-pilot-chip { box-shadow: 0 0 10px rgba(255, 184, 46, 0.55); border-color: var(--amber); }
 .crew-label { font-family: Orbitron, sans-serif; font-size: 0.62rem; font-weight: 800; color: var(--seat, #22e5ff); }

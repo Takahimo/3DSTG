@@ -109,7 +109,7 @@ function updateHud(st) {
   $('hud-hull-pct').textContent = `${st.hull}%`;
   const fill = $('hud-hull-fill');
   fill.style.width = `${st.hull}%`;
-  fill.style.background = st.hull > 50 ? '' : st.hull > 25 ? '#ffb82e' : '#ff5c5c';
+  fill.style.background = st.hull > 50 ? '' : st.hull > 25 ? '#EEC448' : '#FF705D';
   $('plasma-pct-label').textContent = `${Math.round(st.plasma * 100)}%`;
   $('btn-plasma-fire').classList.toggle('charged', st.plasma > 0.25);
   st.crewScores.forEach((v, i) => {
@@ -154,7 +154,7 @@ function drawHud() {
   const fovX = 2 * Math.atan(Math.tan(fovY / 2) * game.camera.aspect);
   const cx = w / 2 + Math.tan(lastHud.aimYaw) / Math.tan(fovX / 2) * (w / 2);
   const cy = h / 2 - Math.tan(lastHud.aimPitch) / Math.tan(fovY / 2) * (h / 2);
-  drawReticle(cx, cy, 26 * dpr, '#22e5ff', '');
+  drawReticle(cx, cy, 26 * dpr, '#85D5E9', '');
   const t = performance.now() / 1000;
   aiReticles.forEach((r, i) => {
     const tx = cx + Math.sin(t * 0.9 + r.phase) * w * 0.16;
