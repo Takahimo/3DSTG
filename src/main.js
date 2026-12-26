@@ -59,7 +59,11 @@ const game = new SpaceSlice($('gl-canvas'), {
     else if (name === 'hit') audio.playHit(false);
     else if (name === 'explosion') audio.playExplosion(arg || 1);
     else if (name === 'damage') audio.playDamage();
+    else if (name === 'catapultCharge') audio.playCatapultCharge();
+    else if (name === 'catapultLaunch') audio.playCatapultLaunch();
+    else if (name === 'warp') audio.playWarp();
   },
+  onWind: (rush, inside) => audio.setWind(rush, inside),
   onHud: updateHud,
   onFinish: showResult,
 });
@@ -144,12 +148,40 @@ function resizeHud() {
 const aiReticles = SEAT_CONFIG.slice(1).map((s, i) => ({
   color: s.color, phase: i * 1.37, x: 0, y: 0,
 }));
+// 画面端スピードライン（中央は空ける。疾走度rushに連動）
+const speedStreaks = Array.from({ length: 96 }, (_, i) => ({
+  angle: (i / 96) * Math.PI * 2 + Math.sin(i * 12.9898) * 0.09,
+  seed: (Math.sin(i * 78.233) * 43758.5453) % 1,
+  width: 1 + (i % 3) * 0.7,
+}));
+function drawSpeedLines(w, h, rush, t) {
+  if (rush < 0.07) return;
+  const cx = w / 2, cy = h / 2;
+  const maxR = Math.hypot(cx, cy);
+  hudCtx.lineCap = 'round';
+  for (const st of speedStreaks) {
+    const off = ((st.seed + t * (0.14 + rush * 0.85)) % 1 + 1) % 1;
+    const r0 = (0.36 + off * 0.62) * maxR; // 中央36%は空ける
+    const len = (0.035 + rush * 0.13) * maxR * (0.4 + off);
+    const alpha = rush * Math.sin(off * Math.PI) * 0.36;
+    if (alpha < 0.02) continue;
+    const dx = Math.cos(st.angle), dy = Math.sin(st.angle) * (h / w) * 1.35;
+    const dl = Math.hypot(dx, dy) || 1;
+    hudCtx.strokeStyle = `rgba(165,224,255,${alpha.toFixed(3)})`;
+    hudCtx.lineWidth = st.width * devicePixelRatio;
+    hudCtx.beginPath();
+    hudCtx.moveTo(cx + dx / dl * r0, cy + dy / dl * r0);
+    hudCtx.lineTo(cx + dx / dl * (r0 + len), cy + dy / dl * (r0 + len));
+    hudCtx.stroke();
+  }
+}
 function drawHud() {
   requestAnimationFrame(drawHud);
   const w = hudCanvas.width, h = hudCanvas.height;
   hudCtx.clearRect(0, 0, w, h);
   if (game.mode !== 'playing' || !lastHud) return;
   const dpr = devicePixelRatio;
+  drawSpeedLines(w, h, lastHud.rush || 0, performance.now() / 1000);
   const fovY = game.camera.fov * Math.PI / 180;
   const fovX = 2 * Math.atan(Math.tan(fovY / 2) * game.camera.aspect);
   const cx = w / 2 + Math.tan(lastHud.aimYaw) / Math.tan(fovX / 2) * (w / 2);
@@ -242,6 +274,7 @@ $('btn-start-mission').addEventListener('click', () => launch());
 $('btn-retry').addEventListener('click', () => launch());
 $('btn-back-lobby').addEventListener('click', () => {
   game.mode = 'attract';
+  audio.setWind(0);
   audio.setBgmMode('lobby');
   showScreen('lobby');
 });

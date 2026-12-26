@@ -556,7 +556,7 @@ function ringBlocksAtY(parent, y, R, count, material, size) {
 
 // ============================================================
 // 敵戦艦ドレッドノート（モデル直径約339。ゲーム内では×6スケールで直径約2032 ≒ 自機の約549倍。象とアリ）
-// 巨大リング + 中央球殻ハブ。球殻正面に大型の離発着口（格納庫デッキ開口）、
+// 巨大リング + 中央球殻ハブ。球殻正面に小さな通気口（直径約15、ゲーム内約90）、
 // シールド発生器×2はリング上下のポッド。リング内側・外側に砲台列。
 // ============================================================
 export function createEnemyDreadnought() {
@@ -630,19 +630,20 @@ export function createEnemyDreadnought() {
 
   // ---- 中央球殻ハブ ----
   const hub = new THREE.Group(); g.add(hub);
-  // 球殻正面は離発着口の開口（極方向のキャップを欠いた球）
-  const hubGeo = new THREE.SphereGeometry(46, 28, 20, 0, Math.PI * 2, 0.72, Math.PI - 0.72);
+  // 球殻正面は小さな通気口の開口だけ（極方向の小キャップを欠いた球。
+  // 開口半径約7.5。ゲーム内×6で直径約90＝母船直径2032に対して小さな穴）
+  const hubGeo = new THREE.SphereGeometry(46, 28, 20, 0, Math.PI * 2, 0.165, Math.PI - 0.165);
   part(hub, hubGeo, G.hull, 0, 0, -4, Math.PI / 2, 0, 0);
-  const hubGeo2 = new THREE.SphereGeometry(47.5, 24, 16, 0, Math.PI * 2, 0.72, Math.PI - 0.72);
+  const hubGeo2 = new THREE.SphereGeometry(47.5, 24, 16, 0, Math.PI * 2, 0.16, Math.PI - 0.16);
   part(hub, hubGeo2, G.hull2, 0, 0, -10, Math.PI / 2, 0, 0);
   // 球殻の装甲パネル
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 170; i++) {
     const th = r() * Math.PI * 2, ph = Math.acos(2 * r() - 1);
     const dir = new THREE.Vector3(
       Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
-    if (dir.z > 0.55 && Math.hypot(dir.x, dir.y) < 0.62) continue; // ハッチ正面は避ける
+    if (dir.z > 0.55 && Math.hypot(dir.x, dir.y) < 0.24) continue; // 通気口正面は避ける
     if (dir.z < -0.25) continue; // 背面側は艦内レールが通るためパネルを置かない（巨大化で壁になる）
-    const p = bbox(hub, 5.5 + r() * 4.5, 1.2, 5.5 + r() * 4.5,
+    const p = bbox(hub, 2.8 + r() * 2.6, 0.8, 2.8 + r() * 2.6,
       [G.armor, G.light, G.hull2, G.dark2][i % 4],
       dir.x * 46.5, dir.y * 46.5, -4 + dir.z * 46.5, 0, 0, 0, 0.8);
     p.lookAt(p.position.clone().add(dir));
@@ -685,70 +686,67 @@ export function createEnemyDreadnought() {
       { barrels: 2, elevation: 0.45 }));
   }
 
-  // ---- 離発着口（格納庫デッキ開口）: 球殻正面の円形ポート ----
-  // 敵機が次々発進してくる口。自機は発進の流れに逆流してここから侵入する。
-  // 四角い箱状の開口は廃止し、球殻に沿う円形リング＋放射状の装甲ペタルで
-  // 船体シルエットに溶け込ませる（開口直径約48。ゲーム内×6で約288）。
+  // ---- 通気口／排気ダクト（格納庫への唯一の入口）: 球殻正面の小さな円形ベント ----
+  // 巨大な母船に対して直径約15（ゲーム内×6で約90）の小さな穴。
+  // 格子（ゲーム側で破壊可能ターゲット化）＋発光リング＋奥のファンで
+  // 「巨大な壁の小さな通気口」に見せ、自機はここからダクト経由で侵入する。
   const hangar = new THREE.Group();
-  hangar.position.set(0, 0, 30);
+  hangar.position.set(0, 0, 38);
   g.add(hangar);
-  const PORT_R = 24;
-  // ポートリング（太い主リング＋発光リング＋内側リブ）
-  tor(hangar, PORT_R + 2.5, 3.6, G.armor, 0, 0, 5, 0, 0, 0, 48);
-  tor(hangar, PORT_R + 6.5, 2.2, G.hull2, 0, 0, 1.5, 0, 0, 0, 48);
-  tor(hangar, PORT_R - 0.5, 0.85, E.glowR, 0, 0, 7.6, 0, 0, 0, 48);
-  tor(hangar, PORT_R + 5.2, 0.7, E.glowO, 0, 0, 4.2, 0, 0, 0, 48);
-  // 放射状の装甲ペタル（リング周囲に花弁状に開く鋭角プレート）
+  const PORT_R = 7.5;
+  // ベントカラー（太い主リング＋発光リング＋外側の補強リング）
+  tor(hangar, PORT_R + 1.6, 1.9, G.armor, 0, 0, 2.2, 0, 0, 0, 40);
+  tor(hangar, PORT_R + 3.6, 1.2, G.hull2, 0, 0, 0.2, 0, 0, 0, 40);
+  tor(hangar, PORT_R - 0.3, 0.5, E.glowR, 0, 0, 3.9, 0, 0, 0, 40);
+  tor(hangar, PORT_R + 2.9, 0.42, E.glowO, 0, 0, 1.9, 0, 0, 0, 40);
+  // 放射状の補強フィン（カラー周囲の鋭角プレート。小さく抑える）
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2;
-    const petal = cone(hangar, 4.6, 17, 4, i % 2 ? G.armor : G.light,
-      Math.cos(a) * (PORT_R + 10), Math.sin(a) * (PORT_R + 10), -1.5,
+    const petal = cone(hangar, 1.7, 7.5, 4, i % 2 ? G.armor : G.light,
+      Math.cos(a) * (PORT_R + 4.6), Math.sin(a) * (PORT_R + 4.6), -0.8,
       0, Math.PI / 4, a - Math.PI / 2);
     petal.scale.set(1, 1, 0.3);
     petal.rotation.x = Math.sin(a) * 0.22;
     petal.rotation.y = -Math.cos(a) * 0.22;
-    box(hangar, 5.5, 0.9, 0.9, E.glowO,
-      Math.cos(a) * (PORT_R + 7.5), Math.sin(a) * (PORT_R + 7.5), 3.2, 0, 0, a);
+    box(hangar, 2.6, 0.55, 0.55, E.glowO,
+      Math.cos(a) * (PORT_R + 3.6), Math.sin(a) * (PORT_R + 3.6), 1.6, 0, 0, a);
   }
   // 誘導灯（リング内周に点々と）
-  ringBlocks(hangar, PORT_R - 2.2, 28, 1.5, E.glowY, 5.5,
+  ringBlocks(hangar, PORT_R - 1.1, 20, 0.85, E.glowY, 2.8,
     { hRatio: 0.7, dRatio: 0.4, seed: 41, skip: i => i % 3 === 2 });
-  // 内部トンネル（円筒。奥へ細くなる漏斗状で格納庫へ繋がる）
+  // ダクト内部（奥へ広がる円筒。格納庫デッキへ連続する）
   const deckMat = mat(0x2c313a, { metalness: 0.5, roughness: 0.55, doubleSide: true });
   const tunnel = new THREE.Mesh(
-    new THREE.CylinderGeometry(PORT_R, PORT_R * 0.62, 52, 28, 1, true), deckMat);
+    new THREE.CylinderGeometry(PORT_R, PORT_R * 1.55, 54, 24, 1, true), deckMat);
   tunnel.rotation.x = Math.PI / 2;
-  tunnel.position.z = -20;
+  tunnel.position.z = -24;
   hangar.add(tunnel);
-  // トンネル内のリブリング＋誘導発光（奥行き感）
+  // ダクト内のリブリング＋熱気の発光（奥行き感）
   for (let j = 0; j < 5; j++) {
-    const rr = PORT_R - j * 1.9;
-    tor(hangar, rr, 0.8, j % 2 ? G.dark : G.armor, 0, 0, 2 - j * 11, 0, 0, 0, 36);
-    tor(hangar, rr - 1.2, 0.45, j % 2 ? E.glowY : E.glowO, 0, 0, -3 - j * 11, 0, 0, 0, 36);
+    const rr = PORT_R + j * 0.95;
+    tor(hangar, rr, 0.55, j % 2 ? G.dark : G.armor, 0, 0, -2 - j * 11, 0, 0, 0, 32);
+    tor(hangar, rr - 0.8, 0.32, j % 2 ? E.glowY : E.glowO, 0, 0, -7 - j * 11, 0, 0, 0, 32);
   }
-  // 床デッキ（円筒下部の弦に沿う発進デッキ）+ 発進レール3レーン
-  box(hangar, 34, 1.5, 50, deckMat, 0, -PORT_R * 0.62, -18);
-  for (const laneX of [-10, 0, 10]) {
-    box(hangar, 0.8, 0.45, 48, E.glowO, laneX - 1.9, -PORT_R * 0.62 + 1.0, -18);
-    box(hangar, 0.8, 0.45, 48, E.glowO, laneX + 1.9, -PORT_R * 0.62 + 1.0, -18);
-    for (let j = 0; j < 7; j++) {
-      box(hangar, 4.6, 0.45, 1.0, G.dark, laneX, -PORT_R * 0.62 + 0.9, 4 - j * 7);
-    }
+  // 奥の排気ファン（羽根＋中心ハブ。回転はゲーム側の別ファンで表現し、
+  // ここでは静止シルエットとして奥行きの目印にする）
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2;
+    const blade = box(hangar, 2.0, 8.6, 0.5, G.dark2,
+      Math.cos(a) * 5.2, Math.sin(a) * 5.2, -40, 0, 0, a + Math.PI / 2);
+    blade.rotation.x = 0.5;
   }
-  // 天井誘導灯
-  for (let j = 0; j < 5; j++) {
-    box(hangar, 9, 0.6, 1.2, j % 2 ? E.glowY : E.glowO, 0, PORT_R * 0.72 - j * 0.8, 2 - j * 10);
+  part(hangar, new THREE.CylinderGeometry(2.6, 2.6, 2.4, 10), G.armor, 0, 0, -40)
+    .rotation.x = Math.PI / 2;
+  part(hangar, new THREE.CircleGeometry(1.5, 10), E.glowR, 0, 0, -38.7);
+  // 熱気の発光ディスク（ダクト奥。塞がず発光だけ）
+  const heat = part(hangar, new THREE.CircleGeometry(10.5, 20),
+    mat(0xff5a1a, { emissive: 0xff5a1a, emissiveIntensity: 0.85, opacity: 0.34, doubleSide: true }),
+    0, 0, -46);
+  heat.material = heat.material.clone();
+  // ダクト床の整備レール（細い2本だけ。発進デッキにはしない）
+  for (const laneX of [-3.2, 3.2]) {
+    box(hangar, 0.5, 0.35, 46, E.glowO, laneX, -PORT_R * 0.82, -22);
   }
-  // 奥は塞がない（格納庫デッキへ連続する。発光リングだけをゲートとして残す）
-  tor(hangar, 13.5, 0.9, E.glowO, 0, 0, -44.6, 0, 0, 0, 32);
-  // 駐機中の敵機シルエット（デッキ両脇・発進待ち。種類・色を混成。
-  // 母船だけ巨大化しても機体は自機と同程度の大きさに保つ）
-  [[-13, -8], [13, -8], [-13, -26], [13, -26]].forEach(([px, pz], i) => {
-    const parked = createZako(i % 5, ZAKO_COLORS[i % 3].id);
-    parked.scale.setScalar(0.85);
-    parked.position.set(px, -PORT_R * 0.62 + 2.6, pz);
-    hangar.add(parked);
-  });
   // 開口脇の対空砲（突入時の最後の抵抗）
   for (const s of [-1, 1]) {
     turrets.push(radialTurret(g, 2.2, [G.dark2, G.dark], E.glowY,
@@ -787,8 +785,8 @@ export function createEnemyDreadnought() {
   g.userData = {
     turrets, shieldGens, spinners,
     hangar: { group: hangar, iris },
-    // 離発着口は常時開口（シールドバリアはゲーム側で表示）。互換用に残す。
-    setHatchOpen(t) { hangar.position.z = 30; }, 
+    // 通気口は常時開口（格子・シールドバリアはゲーム側で表示）。互換用に残す。
+    setHatchOpen(t) { hangar.position.z = 38; }, 
   };
   g.userData.setHatchOpen(0);
   return g;
@@ -1066,6 +1064,20 @@ export function createEnemyMediumCarrier(variantSeed = 0) {
     glowPlane(chest, 7, 0.7, E.glowO, s * 7.5, -15.5, 2.9).rotation.z = -s * 0.35;
   }
   glowPlane(chest, 13, 0.8, E.glowY, 0, 19.5, 2.9);
+
+  // ---- 前面の表面ディテール（スレスレ通過時に高速で流れる窓・ライン列） ----
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 10; i++) {
+      const y = 56 - i * 12.5;
+      const hw = y > 14 ? 28 - (52 - y) * 0.16 : 22 - (14 - y) * 0.18;
+      if (hw < 12) continue;
+      glowPlane(g, 2.6, 1.15, i % 3 ? E.window : E.glowO, s * (hw - 6.5), y, 18.55);
+      glowPlane(g, 1.5, 1.0, E.window, s * (hw - 11), y - 5.5, 18.55);
+    }
+    for (let i = 0; i < 5; i++) {
+      glowPlane(g, 7.5, 0.75, i % 2 ? E.glowO : E.glowR, s * 19.5, 44 - i * 24, 18.5);
+    }
+  }
 
   // ---- 窓列（輪郭に沿う発光プレーンのみ） ----
   for (const s of [-1, 1]) {

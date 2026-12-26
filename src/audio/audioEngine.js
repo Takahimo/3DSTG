@@ -138,12 +138,160 @@ export class AudioEngine {
       const data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       this.noiseBuffer = buf;
-
+      this._startWindLoop();
       this.startSequencer();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  // 風切り音＋エンジン唸りのループ（速度に連動して音量・音程が上がる）
+  _startWindLoop() {
+    if (!this.ctx || this.windGain) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 420;
+    this.windFilter.Q.value = 0.7;
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0;
+    src.connect(this.windFilter).connect(this.windGain).connect(this.sfxGain);
+    src.start();
+    // エンジン基音（低いうなり）
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineOsc.type = 'sawtooth';
+    this.engineOsc.frequency.value = 52;
+    const eFilter = this.ctx.createBiquadFilter();
+    eFilter.type = 'lowpass';
+    eFilter.frequency.value = 240;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOsc.connect(eFilter).connect(this.engineGain).connect(this.sfxGain);
+    this.engineOsc.start();
+    this._windLevel = -1;
+  }
+
+  // level: 0..1 の疾走度。inside: 艦内では風切りを抑えエンジンを強める
+  setWind(level, inside = 0) {
+    if (!this.ctx || !this.windGain) return;
+    const lv = Math.max(0, Math.min(1, level || 0));
+    if (Math.abs(lv - this._windLevel) < 0.015) return;
+    this._windLevel = lv;
+    const now = this.ctx.currentTime;
+    const windVol = this.sfxEnabled ? Math.pow(lv, 1.6) * 0.34 * (1 - inside * 0.55) : 0;
+    this.windGain.gain.setTargetAtTime(windVol, now, 0.14);
+    this.windFilter.frequency.setTargetAtTime(360 + lv * 1900, now, 0.16);
+    const engVol = this.sfxEnabled ? 0.012 + lv * 0.075 : 0;
+    this.engineGain.gain.setTargetAtTime(engVol, now, 0.18);
+    this.engineOsc.frequency.setTargetAtTime(48 + lv * 74, now, 0.2);
+  }
+
+  // カタパルト充填（溜めの上昇音）
+  playCatapultCharge() {
+    if (!this.sfxEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(72, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 3.1);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(300, now);
+    filter.frequency.exponentialRampToValueAtTime(2600, now + 3.1);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.13, now + 2.9);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 3.35);
+    osc.connect(filter).connect(g).connect(this.sfxGain);
+    osc.start(now); osc.stop(now + 3.4);
+    // 充填の刻み音
+    for (let i = 0; i < 6; i++) {
+      const beep = this.ctx.createOscillator();
+      const bg = this.ctx.createGain();
+      beep.type = 'sine';
+      beep.frequency.value = 880 + i * 160;
+      const bt = now + 0.4 + i * 0.48;
+      bg.gain.setValueAtTime(0.07, bt);
+      bg.gain.exponentialRampToValueAtTime(0.001, bt + 0.09);
+      beep.connect(bg).connect(this.sfxGain);
+      beep.start(bt); beep.stop(bt + 0.1);
+    }
+  }
+
+  // カタパルト発進（一気の加速の轟音＋風切り）
+  playCatapultLaunch() {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.8;
+    filter.frequency.setValueAtTime(240, now);
+    filter.frequency.exponentialRampToValueAtTime(3400, now + 1.6);
+    filter.frequency.exponentialRampToValueAtTime(900, now + 3.2);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.5, now + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
+    src.connect(filter).connect(g).connect(this.sfxGain);
+    src.start(now); src.stop(now + 3.5);
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(120, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 1.8);
+    sg.gain.setValueAtTime(0.42, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+    sub.connect(sg).connect(this.sfxGain);
+    sub.start(now); sub.stop(now + 2.1);
+  }
+
+  // 巨大母船ワープアウト（低いうなり＋衝撃波＋きらめき）
+  playWarp() {
+    if (!this.sfxEnabled || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(38, now);
+    sub.frequency.exponentialRampToValueAtTime(96, now + 2.6);
+    sub.frequency.exponentialRampToValueAtTime(30, now + 5.2);
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.exponentialRampToValueAtTime(0.5, now + 2.4);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 5.6);
+    sub.connect(sg).connect(this.sfxGain);
+    sub.start(now); sub.stop(now + 5.7);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(180, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 3.0);
+    filter.frequency.exponentialRampToValueAtTime(160, now + 5.4);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.34, now + 2.8);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 5.6);
+    src.connect(filter).connect(g).connect(this.sfxGain);
+    src.start(now); src.stop(now + 5.7);
+    // 衝撃波のドン（出現の瞬間）
+    const boomAt = now + 3.1;
+    const boom = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(150, boomAt);
+    boom.frequency.exponentialRampToValueAtTime(26, boomAt + 1.6);
+    bg.gain.setValueAtTime(0.55, boomAt);
+    bg.gain.exponentialRampToValueAtTime(0.001, boomAt + 1.8);
+    boom.connect(bg).connect(this.sfxGain);
+    boom.start(boomAt); boom.stop(boomAt + 1.9);
+    this.playWarning();
   }
 
   setBgmEnabled(enabled) {
